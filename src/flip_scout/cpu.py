@@ -128,6 +128,26 @@ def cpu_problem(
     return f"CPU nicht in der Liste: {cpu}"
 
 
+def is_modern_cpu(cpu: str) -> bool:
+    """Intel Core from the 11th generation (incl. Core Ultra / Core 3/5/7), AMD Ryzen from the
+    5000 series, Apple M. Intel N100-N305, older Core and Ryzen 3000/4000 are not 'modern'."""
+    c = " ".join((cpu or "").lower().replace("®", "").replace("™", "").split())
+    if re.search(r"\b(apple\s*)?m[1-9]\b", c) and ("apple" in c or re.match(r"^m[1-9]\b", c)):
+        return True
+    if re.search(r"core\s*(?:ultra\s*)?[3579]\s*\d{3}", c) and not re.search(r"\bi[3579]\b", c):
+        return True
+    m = re.search(r"\bi[3579](?:\s*-\s*|\s+)?(\d{4,5})", c)
+    if m:
+        number = m.group(1)
+        gen = int(number[:2]) if len(number) == 5 or number[0] == "1" else int(number[0])
+        return gen >= 11
+    if re.search(r"\bi[3579]\b", c):
+        gen = _gen_from_words(c)
+        return gen is not None and gen >= 11
+    m = re.search(r"ryzen\s*[3579]\s*(?:pro\s*)?(\d)\d{3}", c)
+    return bool(m and int(m.group(1)) >= 5)
+
+
 def _intel_core_problem(tier: int, gen: int, cores: int | None, cpu: str) -> str | None:
     if tier == 3:
         if gen < 11:

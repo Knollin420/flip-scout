@@ -129,6 +129,10 @@ class Profile:
     photo_check: bool = True
     # CPU check by fixed rules (cpu.py): "laptop" or "minipc" (mobile suffix required); "" = off
     cpu_check: str = ""
+    # Optional price tiers for cpu_check: max_prices key for modern CPUs (Intel Core from the
+    # 11th gen, Core Ultra, Ryzen from 5000, Apple M) and the key for all other good CPUs.
+    cpu_modern_key: str = ""
+    cpu_other_key: str = ""
     # Own search interval for searches with this profile (None = settings.interval_minutes)
     interval_minutes: float | None = None
 

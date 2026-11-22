@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from .config import Profile
 from .cpu import UNKNOWN as CPU_UNKNOWN
-from .cpu import cpu_problem
+from .cpu import cpu_problem, is_modern_cpu
 from .store import Search
 
 NO_MODEL = "keins"
@@ -114,6 +114,18 @@ def find_phrase(text: str, words: list[str]) -> str | None:
 fixed_price_word = find_phrase  # "Festpreis" etc. (kein Festpreis does not count)
 
 
+def cpu_limit(profile: Profile, ai: dict | None) -> tuple[str, float] | None:
+    """(price key, limit) for a cpu_check profile: the modern or the other tier."""
+    if not profile.max_prices:
+        return None
+    if profile.cpu_modern_key and profile.cpu_other_key:
+        modern = is_modern_cpu((ai or {}).get("cpu", ""))
+        key = profile.cpu_modern_key if modern else profile.cpu_other_key
+        return key, profile.max_prices[key]
+    key = max(profile.max_prices, key=profile.max_prices.get)
+    return key, profile.max_prices[key]
+
+
 def original_limit(profile: Profile, search: Search, ai: dict | None, title: str) -> float | None:
     """The owner's own price limit for this listing (before willhaben's +20 %)."""
     if search.max_price is not None:
@@ -121,7 +133,7 @@ def original_limit(profile: Profile, search: Search, ai: dict | None, title: str
     if not profile.max_prices:
         return None
     if profile.cpu_check:
-        return max(profile.max_prices.values())
+        return cpu_limit(profile, ai)[1]
     key = (ai or {}).get("modell_key")
     if key in profile.max_prices:
         return profile.max_prices[key]
@@ -188,9 +200,9 @@ def decide(profile: Profile, search: Search, price: float, ai: dict, final: bool
                 return Decision(False, f"{CPU_UNKNOWN} ({ai.get('cpu') or '?'})")
         elif problem:
             return Decision(False, problem)
-        limit = max(profile.max_prices.values()) if profile.max_prices else None
-        if limit is not None and price > limit:
-            return Decision(False, f"{price:.0f} € > {limit:.0f} €")
+        tier = cpu_limit(profile, ai) if problem is None else None
+        if tier is not None and price > tier[1]:
+            return Decision(False, f"{tier[0]}: {price:.0f} € > {tier[1]:.0f} €")
     elif profile.max_prices:
         key = ai.get("modell_key") or NO_MODEL
         if key in profile.max_prices:

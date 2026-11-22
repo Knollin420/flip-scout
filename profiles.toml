@@ -396,15 +396,19 @@ ai_check = """Ein funktionsfähiger Laptop/Notebook mit Windows oder Linux (alle
 Chromebook und kein Tablet ohne Tastatur. RAM, SSD, Akku-Zustand und Ladegerät sind egal: RAM oder
 SSD dürfen fehlen, das ist KEIN Defekt. Ein kaputtes Display (gesprungen, Streifen, kein Bild am
 internen Bildschirm) ist ebenfalls OKAY, genauso Tastatur, Akku, Scharnier oder Gehäuseschäden –
-wichtig ist nur, dass der Laptop selbst startet und läuft. modell_key: 'Laptop', wenn es ein
-solcher Laptop ist (der Prozessor wird separat geprüft), sonst 'keins'. Keine Suchanzeige, keine
+wichtig ist nur, dass der Laptop selbst startet und läuft. modell_key: der erste Schlüssel, wenn es
+ein solcher Laptop ist (Prozessor und Preisstufe prüft das Programm selbst), sonst 'keins'. Keine Suchanzeige, keine
 Einzelteile (nur Display, nur Mainboard)."""
 ok_defects = []
 no_go = ["startet nicht / kein Lebenszeichen", "Mainboard-/Platinendefekt oder Wasserschaden", "ausdrücklich ungetestet oder nur für Teile verkauft"]
 check_icloud = false
+# Zwei Preisstufen nach Prozessor (entscheidet cpu.py, nicht die KI):
+cpu_modern_key = "Intel ab 11. Gen / Ryzen ab 5000"
+cpu_other_key = "andere sparsame CPU"
 
 [profile.laptop.max_prices]
-"Laptop" = 100
+"Intel ab 11. Gen / Ryzen ab 5000" = 100
+"andere sparsame CPU" = 50
 
 [profile.ryzen]
 label = "Ryzen-CPU"

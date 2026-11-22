@@ -573,3 +573,24 @@ def test_vinted_night_pause_and_no_flood_afterwards(env, store, cfg):
     vinted.results["v"].insert(0, make_item(500))
     pipe.now = lambda: at(8.1)
     assert pipe.run_once().hits == 1  # really new after the pause -> reported
+
+
+def test_laptop_price_tiers_by_cpu(store):
+    from flip_scout.config import Profile
+    from flip_scout.rules import decide, original_limit
+    from flip_scout.store import Search
+
+    p = Profile(
+        key="l",
+        cpu_check="laptop",
+        cpu_modern_key="neu",
+        cpu_other_key="alt",
+        max_prices={"neu": 100, "alt": 50},
+    )
+    s = Search(1, "Laptop")
+    new = ai_answer(modell_key="neu", cpu="Intel Core i5-1135G7", cpu_kerne=4)
+    old = ai_answer(modell_key="neu", cpu="Intel Core i5-8250U", cpu_kerne=4)
+    assert decide(p, s, 90, new, final=True).notify
+    assert not decide(p, s, 90, old, final=True).notify  # older CPU: only up to 50 €
+    assert decide(p, s, 45, old, final=True).notify
+    assert original_limit(p, s, old, "") == 50 and original_limit(p, s, new, "") == 100

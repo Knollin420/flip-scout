@@ -470,3 +470,28 @@ def test_single_photo_keeps_buttons_on_photo():
         "t", (b"a", "image/jpeg"), "", None, photos=[(b"a", "image/jpeg")]
     )
     assert calls == ["sendPhoto"]
+
+
+@pytest.mark.parametrize(
+    "cpu,modern",
+    [
+        ("Intel Core i5-1135G7", True),
+        ("Intel Core i3-1215U", True),
+        ("i7-11800H", True),
+        ("Intel Core Ultra 5 125U", True),
+        ("Intel Core i5 11th Gen", True),
+        ("AMD Ryzen 5 5500U", True),
+        ("AMD Ryzen 7 7735HS", True),
+        ("Apple M1", True),
+        ("Intel Core i5-10210U", False),
+        ("Intel Core i7-8550U", False),
+        ("Intel N100", False),
+        ("Intel Core i3-N305", False),
+        ("AMD Ryzen 5 4500U", False),
+        ("AMD Ryzen 5 3500U", False),
+    ],
+)
+def test_modern_cpu_tier(cpu, modern):
+    from flip_scout.cpu import is_modern_cpu
+
+    assert is_modern_cpu(cpu) == modern
