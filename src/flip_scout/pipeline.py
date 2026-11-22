@@ -34,7 +34,7 @@ from .rules import (
 )
 from .store import Search, Store
 from .vinted import Item, VintedClient, VintedError
-from .willhaben import WillhabenLoginExpired, message_text
+from .willhaben import WillhabenLoginExpired, haggle_offer, message_text
 
 log = logging.getLogger(__name__)
 
@@ -417,6 +417,12 @@ class Pipeline:
             o_profile, o_search = self._original
             limit = original_limit(o_profile, o_search, ai_data, item.title)
             if limit is not None and item.price > limit:
+                proposal = haggle_offer(
+                    item.price,
+                    limit,
+                    self.cfg.settings.willhaben_haggle_percent,
+                    self.cfg.settings.willhaben_haggle_max,
+                )
                 fixed = fixed_price_word(
                     f"{item.title}\n{item.description}",
                     self.cfg.settings.willhaben_fixed_price_words,
@@ -425,7 +431,10 @@ class Pipeline:
                     return self._skip(
                         search, item, f"über deinem Limit {limit:g} € und Festpreis ({fixed!r})"
                     )
-                warnings = [*warnings, f"💬 Über deinem Limit von {limit:g} € (willhaben +20 %)"]
+                warnings = [
+                    *warnings,
+                    f"💬 Über deinem Limit von {limit:g} € – Nachricht schlägt {proposal:g} € vor",
+                ]
         text = format_hit(search, profile, item, ai_data, warnings)
         photos = self._photos(item, count=3)
         # The link to the listing is at the end of the text; only the pause button here.
@@ -465,7 +474,13 @@ class Pipeline:
             self.notifier.send_text(f"✉️ Keine automatische Nachricht: {reason}")
             return
         text, offer = message_text(
-            s.willhaben_message, s.willhaben_message_offer, item.seller_name, item.price, limit
+            s.willhaben_message,
+            s.willhaben_message_offer,
+            item.seller_name,
+            item.price,
+            limit,
+            s.willhaben_haggle_percent,
+            s.willhaben_haggle_max,
         )
         if not text:
             return
@@ -487,6 +502,6 @@ class Pipeline:
         self.store.set(f"wh_msg:{item.id}", str(self.now()))
         self._count("wh_messages")
         who = item.seller_name or "den Verkäufer"
-        extra = f" – mit Preisvorschlag {limit:g} €" if offer else ""
+        extra = f" – mit Preisvorschlag {offer:g} €" if offer is not None else ""
         log.info("[%s] ✉️ Nachricht an %s gesendet (%s)%s", search.name, who, item.id, extra)
         self.notifier.send_text(f"✉️ Nachricht an {who} gesendet{extra}.")

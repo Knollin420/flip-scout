@@ -45,18 +45,37 @@ def account_from_page(page: str) -> tuple[str, str]:
     return (email.group(1) if email else "", first.group(1) if first else "")
 
 
+def haggle_offer(price: float, limit: float, percent: float = 20.0, max_off: float = 50.0) -> float:
+    """Price to propose above the limit: asking price minus percent (at most max_off €),
+    never above the limit; rounded down to 5 € (whole euros below 50 €)."""
+    import math
+
+    offer = min(limit, price - min(price * percent / 100, max_off))
+    step = 5 if offer >= 50 else 1
+    return float(max(step, math.floor(offer / step) * step))
+
+
 def message_text(
-    plain: str, offer: str, name: str, price: float, limit: float | None
-) -> tuple[str, bool]:
+    plain: str,
+    offer: str,
+    name: str,
+    price: float,
+    limit: float | None,
+    percent: float = 20.0,
+    max_off: float = 50.0,
+) -> tuple[str, float | None]:
     """The automatic message: with a price proposal when the price is above the owner's
-    own limit. Returns (text, with_offer)."""
-    with_offer = bool(offer) and limit is not None and price > limit
-    template = offer if with_offer else plain
+    own limit. Returns (text, proposed price or None)."""
+    proposal = None
+    if offer and limit is not None and price > limit:
+        proposal = haggle_offer(price, limit, percent, max_off)
+    template = offer if proposal is not None else plain
     if not template:
-        return "", False
-    text = template.format(name=(name or "").strip(), limit=f"{limit:g} €" if limit else "")
+        return "", None
+    shown = f"{proposal:g} €" if proposal is not None else ""
+    text = template.format(name=(name or "").strip(), limit=shown, offer=shown)
     text = re.sub(r"Hallo\s+,", "Hallo,", text)
-    return text.strip(), with_offer
+    return text.strip(), proposal
 
 
 def message_payload(ad_id: int, text: str, email: str, first_name: str) -> dict:

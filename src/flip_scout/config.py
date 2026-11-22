@@ -42,6 +42,10 @@ class Settings:
     # above the real limit the automatic message proposes the real limit as price).
     willhaben_price_factor: float = 1.0
     willhaben_auto_message: bool = False
+    # Above the real limit the message proposes the asking price minus this percentage,
+    # at most willhaben_haggle_max € less, never more than the limit (rounded down to 5 €).
+    willhaben_haggle_percent: float = 20.0
+    willhaben_haggle_max: float = 50.0
     willhaben_max_messages_per_day: int = 20
     willhaben_message: str = ""  # {name}
     # Above the owner's own limit only report listings whose text does not say the price is

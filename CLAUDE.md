@@ -85,7 +85,8 @@ Code, Commits und README auf Englisch.
 - Anzeigenseite liefert volle Beschreibung, große Fotos und Vornamen des Verkäufers
   (`advertDetails.sellerProfileUserData.name`).
 - Preisgrenzen auf willhaben × `willhaben_price_factor` (1,2). Liegt ein Treffer über dem
-  eigentlichen Limit, schlägt die automatische Nachricht das Limit als Preis vor.
+  eigentlichen Limit, schlägt die Nachricht Angebotspreis −20 % vor (max. 50 € weniger, nie über
+  dem Limit, auf 5 € abgerundet; `willhaben_haggle_*`).
 - Automatische Nachricht (Wunsch des Besitzers): nach jedem willhaben-Treffer, nur Privat,
   nicht wenn die KI unsicher war, max. 1 pro Anzeige, Tageslimit, Telegram `/nachrichten an|aus`.
   Gesendet über `POST /webapi/iad-messaging/sendrequest` (gleiches JSON wie die Webseite) mit

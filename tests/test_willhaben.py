@@ -79,7 +79,7 @@ def test_message_text_with_and_without_offer():
     text, offer = message_text(PLAIN, OFFER, "Alexander", 95, 100)
     assert not offer and text.startswith("Hallo Alexander,\nich hätte")
     text, offer = message_text(PLAIN, OFFER, "Alexander", 118, 100)
-    assert offer and "auf 100 € herunterzugehen" in text
+    assert offer == 90 and "auf 90 € herunterzugehen" in text  # 118 - 20 % = 94.40 -> 90
     text, _ = message_text(PLAIN, OFFER, "", 50, None)
     assert text.startswith("Hallo,\n")  # no name -> no gap
 
@@ -144,8 +144,8 @@ def test_willhaben_price_factor_and_offer_message(env, store, cfg):
     assert pipe.run_once().hits == 2  # 80 and 105 (<= 90 * 1.2 = 108), not 110
     (ad1, t1), (ad2, t2) = pipe.messenger.sent
     assert ad1 == 1 and "großes Interesse" in t1 and "herunterzugehen" not in t1
-    assert ad2 == 2 and "auf 90 € herunterzugehen" in t2  # proposes the real limit
-    assert "Über deinem Limit von 90 €" in notifier.hits[1]
+    assert ad2 == 2 and "auf 80 € herunterzugehen" in t2  # 105 - 20 % = 84 -> 80
+    assert "Über deinem Limit von 90 € – Nachricht schlägt 80 € vor" in notifier.hits[1]
     assert any("Nachricht an Alexander gesendet" in t for t in notifier.texts)
 
 
@@ -274,3 +274,12 @@ def test_twin_search_skips_items_the_other_already_checked(env, store, cfg):
     assert pipe.run_once().hits == 1  # reported once, AI checked once
     assert [c[1] for c in ai.calls].count(7) == 2  # text + photo check, not 4
     assert store.is_seen(twin, 7) and store.is_seen(sid, 7)
+
+
+def test_haggle_offer():
+    from flip_scout.willhaben import haggle_offer
+
+    assert haggle_offer(450, 449) == 400  # 20 % = 90 > 50 -> 50 € less
+    assert haggle_offer(118, 100) == 90  # 94.40 rounded down to 5 €
+    assert haggle_offer(540, 450) == 450  # 490 would be above the limit
+    assert haggle_offer(36, 30) == 28  # small prices: whole euros

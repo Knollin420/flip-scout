@@ -45,7 +45,9 @@ willhaben_enabled = true
 willhaben_area_id = 900               # 900 = Wien
 willhaben_interval_minutes = 3
 willhaben_private_only = true
-willhaben_price_factor = 1.2          # Preisgrenzen +20 %; darüber schlägt die Nachricht dein Limit vor
+willhaben_price_factor = 1.2          # Preisgrenzen +20 %; darüber verhandelt die Nachricht:
+willhaben_haggle_percent = 20         #   Vorschlag = Angebotspreis −20 %,
+willhaben_haggle_max = 50             #   höchstens 50 € weniger, nie über deinem Limit (auf 5 € abgerundet)
 willhaben_auto_message = true         # automatische Nachricht nach jedem willhaben-Treffer
 willhaben_max_messages_per_day = 20   # Sicherheitsgrenze
 willhaben_message = """Hallo {name},
@@ -327,24 +329,31 @@ no_go = []
 check_icloud = false
 
 [profile.ram_ddr4]
-label = "DDR4-RAM"
+label = "RAM (DDR4/DDR5)"
 emoji = "🧠"
-exclude = ["ddr3", "ddr2", "ddr5", "pc3-", "pc2-", "pc5-",
+exclude = ["ddr3", "ddr2", "pc3-", "pc2-",
            "2x4", "4x4", "2 x 4", "4 x 4", "2x 4", "4x 4", "2 x4", "4 x4"]   # Kits aus 4-GB-Riegeln
 exclude_desc = ["ich suche", "nur tausch"]
-ai_check = """Arbeitsspeicher (RAM-Riegel, Desktop DIMM oder Laptop SO-DIMM), NUR Typ DDR4.
+ai_check = """Arbeitsspeicher (RAM-Riegel), Typ DDR4 oder DDR5.
+- DDR4: Desktop (DIMM) oder Laptop (SO-DIMM), beides okay.
+- DDR5: NUR Desktop-Riegel (DIMM/UDIMM, lang, 288 Pins) mit GENAU 16 GB gesamt (1x16 oder 2x8).
+  DDR5 SO-DIMM (kurze Laptop-Riegel) und DDR5 mit 32 GB oder mehr (z.B. 2x16) haben modell_key 'keins'.
+  Desktop erkennbar an: 'DIMM'/'UDIMM', 'Desktop', 'aus PC/Gaming-PC', lange Riegel auf den Fotos,
+  Samsung-Teilenummer M323/M321 (M425 = Laptop), Kühlkörper/RGB (gibt es nur bei Desktop-Riegeln).
+  Laptop erkennbar an: 'SO-DIMM'/'SODIMM', 'Laptop'/'Notebook', kurze Riegel. Nur wenn wirklich
+  nichts davon erkennbar ist: passt = 'unklar' (die Fotos klären es).
 Der Preis gilt für die Gesamtkapazität der Anzeige (Kit 2x8 GB = 16 GB, 2x16 GB = 32 GB).
 NICHT gewünscht sind Riegel mit nur 4 GB (oder weniger) pro Stück, auch als Kit (2x4 GB, 4x4 GB):
 dann modell_key 'keins'. Jeder Riegel muss mindestens 8 GB haben. Die Anzahl der Riegel aus Text
 und Fotos bestimmen; ist sie nicht erkennbar, gilt die genannte Kapazität als ein Riegel/Kit.
-Den Typ bestimmen: Text ('DDR4', 'PC4-2133/2400/2666/3200') und Etikett auf den Fotos
-('PC4-...' = DDR4, 'PC3-...' = DDR3, 'PC5-...' = DDR5). Steht der Typ nicht eindeutig im Text
-und sind noch keine Fotos da: passt = 'unklar' und modell_key = 'keins'. Nur wenn DDR4 sicher
-ist, einen DDR4-Schlüssel wählen. Andere Kapazitäten (z.B. 4 GB, 64 GB) haben modell_key 'keins'.
-WICHTIG: Der Schlüssel hängt NUR von Typ (DDR4) und Gesamtkapazität ab. Ob Einzelriegel oder Kit,
-Desktop oder Laptop (SO-DIMM), Takt und Marke sind egal. Stehen DDR4 und die Kapazität im Text,
-wähle den passenden Schlüssel sofort, auch ohne Fotos. Ist nur unklar, ob '16 GB' ein Riegel oder
-die Summe eines Kits ist, nimm die genannte Zahl als Gesamtkapazität.
+Den Typ bestimmen: Text ('DDR4', 'PC4-2133/2400/2666/3200', 'DDR5', 'PC5-4800/5600/6000') und
+Etikett auf den Fotos ('PC4-...' = DDR4, 'PC5-...' = DDR5, 'PC3-...' = DDR3). Steht der Typ nicht
+eindeutig im Text und sind noch keine Fotos da: passt = 'unklar' und modell_key = 'keins'.
+Kapazitäten ohne Schlüssel (z.B. 4 GB, 64 GB, DDR5 8 GB oder 32 GB) haben modell_key 'keins'.
+WICHTIG: Der Schlüssel hängt nur von Typ, Gesamtkapazität und (bei DDR5) Desktop/Laptop ab.
+Einzelriegel oder Kit, Takt und Marke sind egal. Stehen Typ und Kapazität im Text, wähle den
+passenden Schlüssel sofort, auch ohne Fotos. Ist nur unklar, ob '16 GB' ein Riegel oder die Summe
+eines Kits ist, nimm die genannte Zahl als Gesamtkapazität.
 Kein RAM in einem Gerät verbaut, keine Suchanzeige."""
 ok_defects = []
 no_go = ["defekt oder ungetestet"]
@@ -354,6 +363,7 @@ check_icloud = false
 "DDR4 8 GB" = 10
 "DDR4 16 GB" = 30
 "DDR4 32 GB" = 80
+"DDR5 16 GB (Desktop-DIMM)" = 120
 
 
 # ---------------------------------------------------------------------------
