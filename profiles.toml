@@ -336,12 +336,8 @@ exclude = ["ddr3", "ddr2", "pc3-", "pc2-",
 exclude_desc = ["ich suche", "nur tausch"]
 ai_check = """Arbeitsspeicher (RAM-Riegel), Typ DDR4 oder DDR5.
 - DDR4: Desktop (DIMM) oder Laptop (SO-DIMM), beides okay.
-- DDR5: NUR Desktop-Riegel (DIMM/UDIMM, lang, 288 Pins) mit GENAU 16 GB gesamt (1x16 oder 2x8).
-  DDR5 SO-DIMM (kurze Laptop-Riegel) und DDR5 mit 32 GB oder mehr (z.B. 2x16) haben modell_key 'keins'.
-  Desktop erkennbar an: 'DIMM'/'UDIMM', 'Desktop', 'aus PC/Gaming-PC', lange Riegel auf den Fotos,
-  Samsung-Teilenummer M323/M321 (M425 = Laptop), Kühlkörper/RGB (gibt es nur bei Desktop-Riegeln).
-  Laptop erkennbar an: 'SO-DIMM'/'SODIMM', 'Laptop'/'Notebook', kurze Riegel. Nur wenn wirklich
-  nichts davon erkennbar ist: passt = 'unklar' (die Fotos klären es).
+- DDR5: Desktop (DIMM) oder Laptop (SO-DIMM), beides okay, mit GENAU 16 GB gesamt (1x16 oder
+  2x8). DDR5 mit 32 GB oder mehr (z.B. 2x16) hat modell_key 'keins'.
 Der Preis gilt für die Gesamtkapazität der Anzeige (Kit 2x8 GB = 16 GB, 2x16 GB = 32 GB).
 NICHT gewünscht sind Riegel mit nur 4 GB (oder weniger) pro Stück, auch als Kit (2x4 GB, 4x4 GB):
 dann modell_key 'keins'. Jeder Riegel muss mindestens 8 GB haben. Die Anzahl der Riegel aus Text
@@ -350,7 +346,7 @@ Den Typ bestimmen: Text ('DDR4', 'PC4-2133/2400/2666/3200', 'DDR5', 'PC5-4800/56
 Etikett auf den Fotos ('PC4-...' = DDR4, 'PC5-...' = DDR5, 'PC3-...' = DDR3). Steht der Typ nicht
 eindeutig im Text und sind noch keine Fotos da: passt = 'unklar' und modell_key = 'keins'.
 Kapazitäten ohne Schlüssel (z.B. 4 GB, 64 GB, DDR5 8 GB oder 32 GB) haben modell_key 'keins'.
-WICHTIG: Der Schlüssel hängt nur von Typ, Gesamtkapazität und (bei DDR5) Desktop/Laptop ab.
+WICHTIG: Der Schlüssel hängt nur von Typ und Gesamtkapazität ab; Desktop oder Laptop ist egal.
 Einzelriegel oder Kit, Takt und Marke sind egal. Stehen Typ und Kapazität im Text, wähle den
 passenden Schlüssel sofort, auch ohne Fotos. Ist nur unklar, ob '16 GB' ein Riegel oder die Summe
 eines Kits ist, nimm die genannte Zahl als Gesamtkapazität.
@@ -363,7 +359,7 @@ check_icloud = false
 "DDR4 8 GB" = 10
 "DDR4 16 GB" = 30
 "DDR4 32 GB" = 80
-"DDR5 16 GB (Desktop-DIMM)" = 120
+"DDR5 16 GB" = 120
 
 
 # ---------------------------------------------------------------------------
