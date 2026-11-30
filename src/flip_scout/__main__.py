@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import queue
 import random
 import signal
 import socket
@@ -35,6 +36,24 @@ def seconds_until_next_run(
     tick = 60 * (tick_minutes or settings.interval_minutes)
     jitter = min(settings.jitter_seconds, 0.15 * tick)
     return max(MIN_GAP_SECONDS, tick + rand(-jitter, jitter) - elapsed)
+
+
+def wait_for_jobs(stop, jobs, seconds: float, run_job, poll: float = 5.0) -> None:
+    """Waits until the next search run; Telegram requests (cheapest scans) run meanwhile,
+    in this thread, so they never use the Vinted session at the same time as a search."""
+    deadline = time.monotonic() + seconds
+    while not stop.is_set():
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return
+        try:
+            job = jobs.get(timeout=min(left, poll))
+        except queue.Empty:
+            continue
+        try:
+            run_job(job)
+        except Exception:
+            log.exception("Fehler bei der Günstigste-Suche")
 
 
 def acquire_instance_lock(port: int = 47913) -> socket.socket | None:
@@ -156,13 +175,14 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     stop = threading.Event()
+    jobs: queue.Queue[int] = queue.Queue()  # cheapest scans requested in Telegram
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
 
     if api is not None and cfg.secrets.telegram_chat_id:
         from .bot import TelegramBot
 
-        bot = TelegramBot(cfg, store, api, cfg.secrets.telegram_chat_id)
+        bot = TelegramBot(cfg, store, api, cfg.secrets.telegram_chat_id, jobs=jobs)
         threading.Thread(target=bot.run, args=(stop,), name="telegram", daemon=True).start()
 
     monitor.started()
@@ -194,7 +214,8 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             log.exception("Unerwarteter Fehler im Durchlauf")
         elapsed = time.monotonic() - started
-        stop.wait(seconds_until_next_run(cfg.settings, elapsed, tick_minutes=cfg.tick_minutes()))
+        wait = seconds_until_next_run(cfg.settings, elapsed, tick_minutes=cfg.tick_minutes())
+        wait_for_jobs(stop, jobs, wait, pipeline.report_cheapest)
     log.info("flip-scout beendet")
     return 0
 

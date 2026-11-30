@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import random
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from .ai import AIChecker, AIResponse, AIRetryLater, AIUnavailable
 from .config import Config, Profile
@@ -31,6 +31,7 @@ from .rules import (
     seller_problem,
     size_problem,
     title_problem,
+    units_problem,
 )
 from .store import Search, Store
 from .vinted import Item, VintedClient, VintedError
@@ -53,6 +54,18 @@ class RunResult:
     @property
     def failed(self) -> bool:
         return self.requests_failed > 0 and self.requests_ok == 0
+
+
+@dataclass
+class CheapestResult:
+    search: Search | None = None
+    error: str = ""
+    requests_ok: int = 0
+    listings: int = 0  # offers found in the price-sorted search
+    checked: int = 0  # offers that went through the check stages
+    ai_calls: int = 0
+    stopped_early: bool = False  # page or AI limit reached before enough hits
+    hits: list[tuple[Item, str]] = field(default_factory=list)
 
 
 class Pipeline:
@@ -80,6 +93,7 @@ class Pipeline:
         self.now = now
         self.rand = rand
         self.last_searched: dict[int, float] = {}  # search id -> time of last search
+        self._collect: list[tuple[Item, str]] | None = None  # cheapest scan: hits go here
 
     # --- helpers ----------------------------------------------------------
 
@@ -279,7 +293,7 @@ class Pipeline:
             return self._skip(search, item, f"zu alt ({age:.0f} min)")
         if item.reserved or item.closed:
             return self._skip(search, item, "reserviert/verkauft")
-        if item.promoted:
+        if item.promoted and self._collect is None:  # the cheapest scan wants every offer
             return self._skip(search, item, "beworbene (hochgeschobene) Anzeige")
         if item.source == "willhaben" and s.willhaben_private_only and item.private is False:
             return self._skip(search, item, "Händleranzeige")
@@ -294,7 +308,11 @@ class Pipeline:
             return self._skip(search, item, f"Ausschlusswort im Titel: {word!r}")
         if item.source == "vinted" and (word := find_phrase(item.title, s.vinted_exclude_words)):
             return self._skip(search, item, f"Zahlung außerhalb von Vinted: {word!r}")
-        problem = title_problem(profile, item.title, item.price) or size_problem(profile, item.size)
+        problem = (
+            title_problem(profile, item.title, item.price)
+            or size_problem(profile, item.size)
+            or units_problem(profile, item.title)
+        )
         if problem:
             return self._skip(search, item, problem)
 
@@ -436,6 +454,9 @@ class Pipeline:
                     f"💬 Über deinem Limit von {limit:g} € – Nachricht schlägt {proposal:g} € vor",
                 ]
         text = format_hit(search, profile, item, ai_data, warnings)
+        if self._collect is not None:  # cheapest scan: collect, report later in price order
+            self._collect.append((item, text))
+            return True
         photos = self._photos(item, count=3)
         # The link to the listing is at the end of the text; only the pause button here.
         buttons = [[{"text": "⏸ Suche pausieren", "callback_data": f"hp:{search.id}"}]]
@@ -452,6 +473,119 @@ class Pipeline:
         if item.source == "willhaben":
             self._auto_message(search, item, limit, sure)
         return True
+
+    # --- one-off scan: the cheapest current listings that fit ---------------
+
+    def find_cheapest(
+        self,
+        search_id: int,
+        want: int = 3,
+        max_pages: int | None = None,
+        max_ai: int | None = None,
+    ) -> CheapestResult:
+        """Current listings of a Vinted search sorted by price (cheapest first), checked with
+        the same stages as new listings, until `want` hits are found. Limits: at most
+        max_pages item pages and max_ai AI calls. Works for paused searches too; nothing is
+        marked as seen, so later new listings are not affected."""
+        result = CheapestResult()
+        search = self.store.get_search(search_id)
+        if search is None:
+            result.error = "Diese Suche gibt es nicht mehr."
+            return result
+        if search.source != "vinted":
+            result.error = "Die Suche nach dem günstigsten Angebot geht nur bei Vinted."
+            return result
+        result.search = search
+        profile = self.cfg.profile(search.profile)
+        max_pages = max_pages or profile.cheapest_max_checks
+        max_ai = max_ai or profile.cheapest_max_checks
+        price_from = min_price(profile, search, self.cfg.settings.min_price_everywhere)
+        items: dict[int, Item] = {}
+        first = True
+        for term in search.terms:
+            for page in range(1, max(1, profile.cheapest_pages) + 1):
+                if not first:
+                    self._pause(self.cfg.settings.pause_between_searches)
+                first = False
+                try:
+                    found = self.vinted.search(
+                        term,
+                        search.params,
+                        price_from=price_from,
+                        price_to=price_limit(profile, search),
+                        per_page=96,
+                        order="price_low_to_high",
+                        page=page,
+                    )
+                except VintedError as exc:
+                    log.warning("[%s] Günstigste-Suche %r: %s", search.name, term, exc)
+                    break
+                result.requests_ok += 1
+                for item in found:
+                    items.setdefault(item.id, item)
+                if len(found) < 96:
+                    break  # last page
+        if not result.requests_ok:
+            result.error = "Vinted hat nicht geantwortet. Bitte später noch einmal."
+            return result
+        result.listings = len(items)
+        stats = self.store.stats
+        start_pages = stats(self.today).get("details", 0)
+        start_ai = stats(self.today).get("ai_calls", 0)
+        self._collect = []
+        try:
+            for item in sorted(items.values(), key=lambda i: i.price):
+                if len(self._collect) >= want:
+                    break
+                day = stats(self.today)
+                if (
+                    day.get("details", 0) - start_pages >= max_pages
+                    or day.get("ai_calls", 0) - start_ai >= max_ai
+                ):
+                    result.stopped_early = True
+                    break
+                result.checked += 1
+                try:
+                    self.process(search, profile, item)
+                except RetryItem as exc:
+                    log.info("[%s] %s: übersprungen (%s)", search.name, item.id, exc)
+                except Exception:
+                    log.exception("[%s] Fehler bei Anzeige %s", search.name, item.id)
+            result.hits = self._collect
+        finally:
+            self._collect = None
+        day = stats(self.today)
+        result.ai_calls = int(day.get("ai_calls", 0) - start_ai)
+        return result
+
+    def report_cheapest(self, search_id: int, want: int = 3) -> CheapestResult:
+        """Runs find_cheapest and sends the result to Telegram (cheapest first)."""
+        result = self.find_cheapest(search_id, want=want)
+        if result.error:
+            self.notifier.send_text(f"💰 {result.error}")
+            return result
+        name = result.search.name if result.search else "?"
+        summary = (
+            f"{result.listings} Angebote angesehen, {result.checked} geprüft, "
+            f"{result.ai_calls} KI-Checks"
+        )
+        if not result.hits:
+            more = " (Prüf-Limit erreicht)" if result.stopped_early else ""
+            self.notifier.send_text(
+                f"💰 „{name}“: kein passendes Angebot gefunden{more}.\n{summary}"
+            )
+            return result
+        self.notifier.send_text(
+            f"💰 „{name}“: die {len(result.hits)} günstigsten passenden Angebote "
+            f"(Preis ohne Versand)\n{summary}"
+        )
+        for rank, (item, text) in enumerate(result.hits, start=1):
+            photos = self._photos(item, count=3)
+            first_url = item.photo_urls[0] if item.photo_urls else ""
+            self.notifier.send_hit(
+                f"💰 Platz {rank}\n{text}", photos[0] if photos else None, first_url, photos=photos
+            )
+        return result
 
     # --- willhaben: automatic message to the seller -------------------------
 

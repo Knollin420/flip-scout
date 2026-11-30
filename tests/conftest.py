@@ -47,10 +47,11 @@ class FakeVinted:
         self.calls: list[tuple] = []
         self.downloads: list[str] = []
 
-    def search(self, term, params, price_from=None, price_to=None):
+    def search(self, term, params, price_from=None, price_to=None, **options):
         from flip_scout.vinted import VintedError
 
         self.calls.append((term, dict(params), price_from, price_to))
+        self.options = options
         if self.fail:
             raise VintedError("HTTP 403")
         # fresh copies, like real API answers

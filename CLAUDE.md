@@ -94,6 +94,18 @@ Code, Commits und README auf Englisch.
   reCAPTCHA: nie automatisch einloggen oder Captchas umgehen; bei abgelaufenem Cookie meldet
   der Bot das in Telegram, der Besitzer trägt ein neues ein. Gekauft wird weiterhin nie.
 
+## Einmal-Suche „Günstigste finden“ (seit 29.11.2026)
+
+- `/menu` → Vinted-Suche → 💰: alle aktuellen Anzeigen nach Preis (`order=price_low_to_high`),
+  gleiche Prüfstufen wie bei neuen Anzeigen, meldet die 3 günstigsten passenden
+  (`Pipeline.report_cheapest`). Läuft im Haupt-Thread über eine Queue (`wait_for_jobs`), nie
+  parallel zu den normalen Suchen. Merkt nichts als gesehen. Limits pro Profil
+  (`cheapest_pages`, `cheapest_max_checks`, Standard 1 Seite / 40).
+- Suche „Smarte Steckdosen (ab 3)“ (Kategorie 4060, Begriffe „wlan“, „zigbee“, „tapo“, Profil
+  `smart_plug`) ist absichtlich pausiert und nur für die Einmal-Suche da. Besitzer will ein Set
+  ab 3 Stück (`min_units = 3`, KI zählt `stueckzahl`; `min_units_in_title`: Titel muss Anzahl
+  oder Set/Lot/Pack nennen). Steckertyp muss in Österreich passen.
+
 ## Architektur-Prinzipien (nicht ohne Rückfrage ändern)
 
 - Die KI (Claude Haiku 5.5, Thinking aus, Structured Outputs) liefert nur JSON. Ob eine

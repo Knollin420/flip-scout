@@ -127,6 +127,8 @@ def format_hit(
         zustand = ai.get("zustand") or ""
         if model or zustand:
             body.append("🔎 " + " – ".join(x for x in (model, zustand) if x))
+        if profile.min_units and (units := int(ai.get("stueckzahl") or 0)) > 0:
+            body.append(f"📦 {units} Stück · {item.price / units:.2f} € pro Stück")
         if ai.get("cpu"):
             cores = f" ({ai['cpu_kerne']} Kerne)" if ai.get("cpu_kerne") else ""
             body.append(f"🧩 CPU: {ai['cpu']}{cores}")

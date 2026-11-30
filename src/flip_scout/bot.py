@@ -26,7 +26,9 @@ HELP = (
     "3️⃣ Tipp an, welche Art von Suche es ist – fertig.\n\n"
     "/menu – Suchen ansehen, ändern, pausieren, löschen\n"
     "/status – Zahlen von heute\n"
-    "/nachrichten – automatische willhaben-Nachrichten (an/aus)\n\n"
+    "/nachrichten – automatische willhaben-Nachrichten (an/aus)\n"
+    "💰 /menu → Suche → „Günstigste finden“: die 3 billigsten passenden Angebote, "
+    "die gerade online sind (geht auch bei pausierten Suchen)\n\n"
     "Ich melde nur Anzeigen, die NACH dem Anlegen einer Suche neu hochgeladen werden."
 )
 
@@ -50,6 +52,7 @@ CATALOG_NAMES = {
     "3602": "Grafikkarten",
     "3603": "Arbeitsspeicher (RAM)",
     "3661": "Mobiltelefone",
+    "4060": "Smarte Steckdosen & Schalter",
 }
 BRAND_NAMES = {
     "54661": "Apple",
@@ -106,11 +109,12 @@ def parse_price(text: str) -> tuple[float | None, float | None] | None:
 
 
 class TelegramBot:
-    def __init__(self, cfg: Config, store: Store, api: TelegramAPI, chat_id: str):
+    def __init__(self, cfg: Config, store: Store, api: TelegramAPI, chat_id: str, jobs=None):
         self.cfg = cfg
         self.store = store
         self.api = api
         self.chat_id = str(chat_id)
+        self.jobs = jobs  # queue.Queue for the main loop: search ids for the cheapest scan
         self.awaiting: tuple[str, int] | None = None  # (action, search_id)
 
     # --- plumbing ---------------------------------------------------------
@@ -369,8 +373,13 @@ class TelegramBot:
             [_btn("✏️ Name", f"n:{i}"), _btn("🔄 Art", f"pf:{i}"), _btn("🗑 Löschen", f"d:{i}")],
             [_btn("⬅️ Alle Suchen", "m")],
         ]
+        extra = []
         if p.max_prices:
-            buttons.insert(1, [_btn("📋 Preisliste", f"pl:{i}")])
+            extra.append(_btn("📋 Preisliste", f"pl:{i}"))
+        if s.source == "vinted" and self.jobs is not None:
+            extra.append(_btn("💰 Günstigste finden", f"ch:{i}"))
+        if extra:
+            buttons.insert(1, extra)
         return text, buttons
 
     def messages_command(self, text: str) -> str:
@@ -468,6 +477,16 @@ class TelegramBot:
             return f"⏸ „{s.name}“ pausiert – /menu zum Fortsetzen"
         elif action == "pl":
             self.show(message, *self.price_list_view(i))
+        elif action == "ch":
+            if self.jobs is None:
+                return "Geht gerade nicht"
+            self.jobs.put(i)
+            log.info("Telegram: günstigste Angebote für %r gesucht", s.name)
+            self.send(
+                f"💰 Ich suche die günstigsten passenden Angebote für „{s.name}“ "
+                "(alle aktuellen Anzeigen, nach Preis sortiert). Das dauert ein paar Minuten."
+            )
+            return "Suche läuft"
         elif action == "pr":
             self.awaiting = ("price", i)
             p = self.cfg.profile(s.profile)

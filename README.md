@@ -83,6 +83,7 @@ flowchart LR
 | Add a Vinted search | Set up the search on vinted.at and send the link to the bot, then pick a profile |
 | Change price, filters, terms, name, profile; see the price list | `/menu` → tap the search |
 | Pause a search | `/menu` → search → ⏸ (or the button under single-photo alerts) |
+| Cheapest offers online right now | `/menu` → Vinted search → 💰 *Günstigste finden*: sorts all current listings by price, runs them through the same checks and sends the 3 cheapest that fit (also for paused searches; limits per profile) |
 | Today's numbers and AI cost | `/status` |
 | Automatic willhaben messages | `/nachrichten`, `/nachrichten an`, `/nachrichten aus` |
 
@@ -101,6 +102,8 @@ define *how* listings are checked. Searches themselves are managed in Telegram.
 | `cpu_check` | `laptop` / `minipc`: the AI reads the CPU, `cpu.py` decides with fixed rules |
 | `sizes`, `photo_check` | size filter (e.g. shoes), text-only check without photos |
 | `min_seller_feedback`, `interval_minutes` | minimum seller ratings, own search interval |
+| `min_units`, `min_units_in_title` | only sets/lots with at least N pieces (the AI counts; optional free title check) |
+| `cheapest_pages`, `cheapest_max_checks` | "Günstigste finden": result pages per term, max. item pages / AI calls |
 
 Global settings include `min_price_everywhere`, `exclude_everywhere`, `vinted_exclude_words`,
 `no_feedback_max_price` and the `willhaben_*` options (area, price factor, message texts,

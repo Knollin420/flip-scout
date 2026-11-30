@@ -362,8 +362,11 @@ class VintedClient:
         price_from: float | None = None,
         price_to: float | None = None,
         per_page: int = 48,
+        order: str = "newest_first",
+        page: int = 1,
     ) -> list[Item]:
-        query = {"page": 1, "per_page": per_page, "order": "newest_first", **api_params(params)}
+        """order: "newest_first" (normal searches) or "price_low_to_high" (cheapest scan)."""
+        query = {"page": page, "per_page": per_page, "order": order, **api_params(params)}
         if term:
             query["search_text"] = term
         if price_from is not None:

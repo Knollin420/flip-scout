@@ -54,6 +54,8 @@ def build_schema(profile: Profile) -> dict:
     if profile.cpu_check:
         props["cpu"] = {"type": "string"}
         props["cpu_kerne"] = {"type": "integer"}
+    if profile.min_units:
+        props["stueckzahl"] = {"type": "integer"}
     return {
         "type": "object",
         "properties": props,
@@ -129,6 +131,16 @@ def build_system(profile: Profile) -> str:
             "Modell), 0 wenn unbekannt.",
             "Ob der Prozessor reicht, entscheidest NICHT du: Setze passt nicht wegen der CPU auf "
             "'nein'. Ist die CPU aus dem Text nicht bestimmbar, setze passt = 'unklar'.",
+        ]
+    if profile.min_units:
+        parts += [
+            "",
+            "stueckzahl: Wie viele Exemplare des Gesuchten bekommt der Käufer für den genannten "
+            "Preis? Sets, Packs und Lots zusammenzählen ('4er-Set' = 4, 'Lot de 3' = 3, "
+            "'2x 2er-Pack' = 4). Mehrere vorhanden, aber Preis pro Stück ('3 Stück vorhanden, "
+            "Preis pro Stück', 'einzeln abzugeben') = 1. Auf den Fotos sichtbare Anzahl zählt, "
+            "wenn der Text nichts sagt. 0, wenn es nicht feststellbar ist. Eine zu kleine "
+            "Stückzahl ist KEIN Grund für passt = 'nein' (das entscheidet der Käufer).",
         ]
     parts += [
         "",

@@ -139,6 +139,14 @@ class Profile:
     cpu_other_key: str = ""
     # Own search interval for searches with this profile (None = settings.interval_minutes)
     interval_minutes: float | None = None
+    # Only offers with at least this many pieces (sets/lots); the AI counts, rules.py decides
+    min_units: int = 0
+    # True: the title must name a count >= min_units or a set word ("Set", "Lot", "Pack")
+    min_units_in_title: bool = False
+    # "Günstigste finden": item pages / AI calls per scan (more for rare finds like sets)
+    cheapest_max_checks: int = 40
+    # "Günstigste finden": result pages (96 listings each) per search term
+    cheapest_pages: int = 1
 
     def __post_init__(self) -> None:
         if not self.label:

@@ -70,6 +70,34 @@ def size_problem(profile: Profile, size: str) -> str | None:
     return None if tokens & wanted else f"Größe {size} (gesucht: {', '.join(profile.sizes)})"
 
 
+_UNITS = re.compile(
+    r"(?<![\w.,])(\d{1,2})\s*(?:er\b|er[- ]?(?:set|pack)|x\b|stück|stk\b|pcs\b|pz\b|pezzi"
+    r"|pièces|pieces|-?pack\b)"
+    r"|\b(?:x|lot de|lot of|set of|pack of|set aus|pack de|lotto di|kit da)\s*(\d{1,2})\b",
+    re.I,
+)
+
+
+_SET_WORDS = re.compile(
+    r"\b(?:set|sets|lot|lots|pack|packs|kit|bundle|paket|satz|lotto|confezione|stück|pcs)\b",
+    re.I,
+)
+
+
+def units_problem(profile: Profile, title: str) -> str | None:
+    """Free check for min_units: the title names exactly one count, and it is too small
+    ('2er Set', 'x2', 'Lot de 2'). No count or several counts: the AI decides.
+    min_units_in_title: titles without any count or set word are skipped too."""
+    if not profile.min_units:
+        return None
+    counts = {int(a or b) for a, b in _UNITS.findall(title or "")}
+    if len(counts) == 1 and 0 < (n := next(iter(counts))) < profile.min_units:
+        return f"laut Titel nur {n} Stück (gesucht: ab {profile.min_units})"
+    if profile.min_units_in_title and not counts and not _SET_WORDS.search(title or ""):
+        return "keine Stückzahl/kein Set im Titel"
+    return None
+
+
 def _model_text(text: str) -> str:
     """'Apple iPhone13 Pro-Max!' -> ' apple iphone 13 pro max ' (spaces around tokens)."""
     text = re.sub(r"[^a-z0-9]+", " ", (text or "").lower())
@@ -217,6 +245,13 @@ def decide(profile: Profile, search: Search, price: float, ai: dict, final: bool
             return Decision(False, f"Modell nicht in Preistabelle ({ai.get('modell') or '?'})")
         else:
             warnings.append(f"ℹ️ Modell nicht in Preistabelle – nur Grenze {search.max_price:.0f} €")
+
+    if profile.min_units:
+        units = int(ai.get("stueckzahl") or 0)
+        if units <= 0 and final:
+            return Decision(False, "Stückzahl unklar")
+        if 0 < units < profile.min_units:
+            return Decision(False, f"nur {units} Stück (gesucht: ab {profile.min_units})")
 
     if passt == "unklar" and final:
         warnings.append("❓ KI unsicher – selbst prüfen")

@@ -455,3 +455,37 @@ check_icloud = false
 "Ryzen 5000er bis 5600X" = 50
 "Ryzen 5000er über 5600X" = 90
 "Ryzen X3D" = 130
+
+[profile.smart_plug]
+label = "Smarte Steckdosen (Set ab 3)"
+emoji = "🔌"
+min_units = 3                 # nur Sets/Lots mit mindestens 3 Steckdosen (KI zählt)
+min_units_in_title = true     # kostenlos: Titel muss Stückzahl oder Set/Lot/Pack nennen
+cheapest_pages = 5            # "Günstigste finden": bis zu 5 × 96 Anzeigen pro Suchwort ansehen
+cheapest_max_checks = 60      # ... und davon bis zu 60 genauer prüfen
+# kostenlos: Titel ohne eines dieser Wörter sind meist normale Steckdosen, Abdeckungen, Timer
+require_any = ["smart", "wlan", "wifi", "wi-fi", "zigbee", "z-wave", "matter", "app", "alexa",
+  "google home", "homekit", "tuya", "smart life", "tapo", "kasa", "shelly", "meross", "sonoff",
+  "gosund", "nous", "hue", "tradfri", "tretakt", "fritz", "dect", "eve", "connectée", "connecté",
+  "connectee", "connesso", "connessa", "intelligente", "inteligente", "bluetooth"]
+exclude = ["zeitschaltuhr", "minuterie", "programmateur", "mécanique", "mechanisch", "placca",
+  "placche", "plaque", "abdeckung", "rahmen", "gateway", "bridge", "passerelle", "kamera",
+  "caméra", "telecamera", "glühbirne", "lampadina", "ampoule", "bulb", "thermostat",
+  "unterputz", "lichtschalter", "interruttore", "interrupteur", "rolladen", "volet"]
+exclude_desc = ["ich suche", "je cherche", "cerco"]
+ai_check = """Eine smarte Steckdose (Zwischenstecker/Steckdosenadapter, der in eine Wandsteckdose
+gesteckt wird) oder eine smarte Steckdosenleiste, steuerbar per App, WLAN, Zigbee, Matter, DECT
+o.ä. (z.B. TP-Link Tapo/Kasa, Shelly Plug, Meross, Gosund, Nous, Sonoff, Philips Hue Smart Plug,
+IKEA Tretakt, AVM FRITZ!DECT 200/210, Eve Energy). Funktionsfähig.
+passt = 'nein' bei: Wandschalter, Unterputz-Relais/-Modulen, Gateways/Bridges, Sensoren, Lampen,
+mechanischen oder digitalen Zeitschaltuhren ohne App, Funksteckdosen NUR mit Fernbedienung (ohne
+App/Hub), normalen Steckdosen, Suchanzeigen.
+Steckertyp: Der Käufer wohnt in Österreich (Schuko, Typ F). Passt: Schuko (Typ F), Typ E/F-
+Hybrid, französischer Typ E (Stift in der Steckdose; im Feld 'offen' vermerken). passt = 'nein':
+italienischer Typ L, Schweizer Typ J, britischer Typ G, US-Stecker. Bei Anzeigen aus Italien ist
+der Typ oft L: steht er nicht fest, passt = 'unklar' (dann Fotos prüfen: drei Stifte in einer
+Reihe = Typ L).
+modell: Marke und Modell MIT Stückzahl, z.B. '4er-Set Tapo P110' oder '1x Shelly Plug S'."""
+ok_defects = []
+no_go = ["defekt, kaputt oder ungetestet"]
+check_icloud = false
