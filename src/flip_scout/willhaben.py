@@ -78,6 +78,16 @@ def message_text(
     return text.strip(), proposal
 
 
+def question_text(template: str, questions: dict[str, str], name: str, unclear: list[str]) -> str:
+    """Question to the seller about what stayed unclear (keys of `questions`, e.g. cpu,
+    ram). '' when nothing to ask."""
+    asked = [questions[k] for k in unclear if questions.get(k)]
+    if not template or not asked:
+        return ""
+    text = template.format(name=(name or "").strip(), fragen="\n".join(asked))
+    return re.sub(r"Hallo\s+,", "Hallo,", text).strip()
+
+
 def message_payload(ad_id: int, text: str, email: str, first_name: str) -> dict:
     """Exactly what the website sends (copied from a real request)."""
     return {
@@ -168,6 +178,24 @@ def html_to_text(text: str) -> str:
     return html.unescape(_TAG.sub("", text)).strip()
 
 
+CONDITIONS = {
+    "22": "neu",
+    "2546": "neuwertig",
+    "23": "gebraucht",
+    "24": "defekt",
+    "2539": "Ausstellungsstück",
+    "5013256": "generalüberholt",
+}
+
+
+def condition_from_ids(raw: str) -> str:
+    """'[21;23, 2535;2536]' -> 'gebraucht' (willhaben's condition attribute)."""
+    for value in re.findall(r"\d+", raw):
+        if value in CONDITIONS:
+            return CONDITIONS[value]
+    return ""
+
+
 def parse_search_page(page: str):
     """Items of a willhaben search result page (marketplace)."""
     from .vinted import Item
@@ -188,6 +216,7 @@ def parse_search_page(page: str):
         except ValueError:
             price = 0.0
         published = a.get("PUBLISHED")
+        tree = [c for c in (a.get("categorytreeids") or "").split(";") if c]
         photos = [IMAGE_BASE + p for p in (a.get("ALL_IMAGE_URLS") or "").split(";") if p]
         items.append(
             Item(
@@ -205,6 +234,8 @@ def parse_search_page(page: str):
                 source="willhaben",
                 location=a.get("LOCATION") or "",
                 private=a.get("ISPRIVATE") == "1" if "ISPRIVATE" in a else None,
+                category=tree[-1] if tree else "",
+                condition=condition_from_ids(a.get("categorytreeattributeids") or ""),
             )
         )
     return items
@@ -260,9 +291,10 @@ class WillhabenClient:
         path = str(params.get("path", "")).strip("/")
         if not path:
             raise WillhabenError("willhaben-Suche ohne Kategorie (params.path)")
+        rows = int(params.get("rows") or self.rows)
         return (
             f"{BASE}/iad/kaufen-und-verkaufen/marktplatz/{path}"
-            f"?areaId={self.area_id}&sort=1&rows={self.rows}"
+            f"?areaId={self.area_id}&sort=1&rows={rows}"
             + ("&ISPRIVATE=1" if self.private_only else "")
         )
 

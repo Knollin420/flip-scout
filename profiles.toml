@@ -6,6 +6,7 @@
 # Sicherung der alten Version: data/profiles.toml.bak-2026-11-17
 
 [settings]
+market_log = true             # alle neuen willhaben-PCs und -PC-Teile mitschreiben (ohne KI)
 domain = "at"                 # vinted.at
 interval_minutes = 3          # seit 18.11.2026 (vorher 5); nicht kleiner als 3. Bei Block-Warnung zurück auf 5
 max_age_minutes = 60          # Pause länger als das -> zuerst nur den Bestand merken
@@ -58,6 +59,19 @@ willhaben_message_offer = """Hallo {name},
 ich hätte großes Interesse. Wäre es für dich noch in Ordnung auf {limit} herunterzugehen? Ich wohne auch in der Nähe könnte es also Zeitnah abholen. Wäre das heute oder morgen noch möglich?
 vg,
 colin"""
+# --- Vorbereitet: Fragen an willhaben-Verkäufer (noch nicht aktiv, braucht gültiges Cookie) ---
+# Bleibt bei Laptop/Mini-PC/Laptop DDR5 etwas unklar, fragt der Bot nach ({fragen} = je
+# unklarem Punkt eine Zeile). Uninteressant nach der Antwort: willhaben_no_interest.
+# Gute Antwort: Treffer nach Telegram, der Besitzer schreibt selbst weiter.
+# PC-Markt (Teil oder PC günstig): normale willhaben_message bzw. willhaben_message_offer.
+willhaben_question = """Hallo {name},
+ich hätte Interesse an deinem Angebot. Vorher noch kurz:
+{fragen}
+Danke dir!
+vg,
+colin"""
+willhaben_no_interest = "Ah okay, vielen dank für die Antwort dann habe ich leider doch kein Interesse"
+willhaben_questions = { cpu = "Welcher Prozessor ist genau verbaut (mit Modellnummer, z.B. i5-1235U)?", ram = "Ist DDR4 oder DDR5 Arbeitsspeicher verbaut bzw. vorgesehen (steht z.B. auf dem RAM-Riegel: PC4 = DDR4, PC5 = DDR5)?", gpu = "Welche Grafikkarte ist genau verbaut?", modell = "Wie lautet die genaue Modellbezeichnung? Die steht meistens auf dem Aufkleber an der Unterseite." }
 vinted_pause_hours = [0, 8]   # Vinted nachts pausieren (0–8 Uhr, Wiener Zeit); willhaben läuft weiter
 min_price_everywhere = 3      # alle Suchen: Anzeigen unter 3 € sind meist Lockangebote
 # Ausschlusswörter für ALLE Suchen (Titel und Beschreibung, kostenlos vor der KI)

@@ -45,6 +45,23 @@ Code, Commits und README auf Englisch.
   `claude`). Befehle für den Bot als `flipscout` ausführen (`sudo -u flipscout ...`),
   danach Rechte prüfen (`chown -R flipscout:flipscout /opt/flip-scout`, `.env` 600).
 
+## willhaben-PC-Markt (Idee des Besitzers, seit 04.12.2026)
+
+- Plan, Stand und offene Fragen: `docs/pc-market.md`. Formel (Prioritäten je Komponente) und
+  Preisliste entscheidet der Besitzer; NICHT selbst festlegen.
+- Läuft schon: Marktlog (`market_log = true`) schreibt jede neue willhaben-Anzeige aus
+  PC-Komponenten + PCs mit (Tabelle `market`, ohne KI, nur Wien/privat wie der willhaben-
+  Client), erkannte Komponenten aus `components.toml` (Katalog = Mindestanforderungen).
+  Auswertung: `.venv/bin/python -m flip_scout --market-report 30`.
+- Formel (Besitzer 04.12.): Teilepreis = günstigste 10 % laut Log; PC günstig, wenn ≤ 85 %
+  der Teilesumme; unbekannte Teile = Mindestpreis (`[min_prices]`, Netzteil 15 € bei PC mit
+  GPU). Gewichte und Startpreise gibt der Besitzer später. Speicher max. 30 GB (Log ~60 MB/Jahr).
+- Einzelteil günstig = unter den günstigsten 5 % der geloggten Anzeigen (ab 20 Preisen). Nur
+  Wien. Kein Intel Arc. Netzteile grob (Watt-Klassen), Gehäuse ein Schlüssel. Texte für
+  Fragen/Absage stehen vorbereitet in `profiles.toml` (`willhaben_question(s)`,
+  `willhaben_no_interest`), werden erst mit Cookie + Antwort-Lesen benutzt.
+- Noch nicht: Bewertung ganzer PCs, Nachrichten an Verkäufer (braucht Cookie), Telegram.
+
 ## Nächste Schritte
 
 1. Treffer der neuen Suchen mit dem Besitzer auswerten und Profile nachschärfen.

@@ -51,6 +51,7 @@ class Item:
     location: str = ""  # willhaben: "Wien, 14. Bezirk, Penzing"
     seller_name: str = ""  # willhaben: first name from the item page
     private: bool | None = None  # willhaben: private seller (True) or company (False)
+    category: str = ""  # willhaben: id of the lowest category, e.g. "5882" (graphics cards)
     photo_cache: dict = field(default_factory=dict, repr=False)  # url -> (bytes, type) | None
 
     def age_minutes(self, now: float | None = None) -> float | None:

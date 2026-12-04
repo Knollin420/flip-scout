@@ -94,6 +94,7 @@ class Pipeline:
         self.vinted = vinted
         self.willhaben = willhaben  # WillhabenClient or None
         self.messenger = messenger  # WillhabenMessenger or None (automatic messages)
+        self.market = None  # MarketLogger or None (willhaben hardware market log)
         self.ai = ai
         self.notifier = notifier
         self.sleep = sleep

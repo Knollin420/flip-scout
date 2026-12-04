@@ -34,6 +34,17 @@ class Settings:
     vinted_pause_hours: list[int] = field(default_factory=list)
     # willhaben.at (Vienna by default). Searches with source "willhaben" use these.
     willhaben_enabled: bool = False
+    # Market log: every new willhaben PC / PC part listing (no AI, see market.py)
+    market_log: bool = False
+    market_paths: list[str] = field(
+        default_factory=lambda: [
+            "computer-tablets/pc-komponenten-5878",
+            "computer-tablets/pcs-5833",
+        ]
+    )
+    market_rows: int = 100  # newest listings per path and scan
+    market_interval_minutes: float = 3.0
+    catalog_file: str = "components.toml"
     willhaben_area_id: int = 900
     willhaben_interval_minutes: float = 3.0
     willhaben_rows: int = 30
@@ -73,6 +84,11 @@ class Settings:
         ]
     )
     willhaben_message_offer: str = ""  # {name}, {limit}
+    # Prepared for seller questions (not sent yet: reading answers needs a valid cookie).
+    # {name}, {fragen}; one question per unclear point (keys: cpu, ram, gpu, modell)
+    willhaben_question: str = ""
+    willhaben_questions: dict[str, str] = field(default_factory=dict)
+    willhaben_no_interest: str = ""  # after an answer that makes the listing uninteresting
     # Vinted only: payment or contact outside Vinted (no buyer protection) -> skip for free.
     # Negated phrases ("nicht über WhatsApp") do not count.
     vinted_exclude_words: list[str] = field(default_factory=list)

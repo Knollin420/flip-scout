@@ -1,0 +1,183 @@
+# Hardware catalog for the willhaben market scan (idea and open points: docs/pc-market.md)
+#
+# Only what the owner considers worth buying (decision 04.12.2026):
+#   CPUs   Intel Core from the 6th generation (desktop), AMD Ryzen (desktop)
+#   GPUs   AMD Radeon from RX 570, NVIDIA from the 1000 generation (chip names only,
+#          no custom models: "RTX 3060" covers every 3060 from every brand)
+#   Boards chipsets that run these CPUs
+#   SSDs   all (key = interface + capacity)
+#   PSUs   only roughly, by wattage class; cases: one key ("Gehäuse") – prices: owner
+#   No Intel Arc (owner, 04.12.2026)
+#
+# CPU keys: model number without F/T suffix ("i5-12400" covers 12400 and 12400F);
+# K/KF (unlocked) is its own key ("i5-12600K"). Prices per key come later ([prices]).
+
+# --- CPUs ----------------------------------------------------------------------
+
+[cpu.intel]
+"Intel 6. Gen (LGA1151)" = ["i3-6100", "i3-6300", "i3-6320", "i5-6400", "i5-6500", "i5-6600",
+  "i5-6600K", "i7-6700", "i7-6700K"]
+"Intel 7. Gen (LGA1151)" = ["i3-7100", "i3-7300", "i3-7320", "i3-7350K", "i5-7400", "i5-7500",
+  "i5-7600", "i5-7600K", "i7-7700", "i7-7700K"]
+"Intel 8. Gen (LGA1151 v2)" = ["i3-8100", "i3-8300", "i3-8350K", "i5-8400", "i5-8500",
+  "i5-8600", "i5-8600K", "i7-8700", "i7-8700K", "i7-8086K"]
+"Intel 9. Gen (LGA1151 v2)" = ["i3-9100", "i3-9300", "i3-9320", "i3-9350K", "i5-9400",
+  "i5-9500", "i5-9600", "i5-9600K", "i7-9700", "i7-9700K", "i9-9900", "i9-9900K", "i9-9900KS"]
+"Intel 10. Gen (LGA1200)" = ["i3-10100", "i3-10105", "i3-10300", "i3-10320", "i5-10400",
+  "i5-10500", "i5-10600", "i5-10600K", "i7-10700", "i7-10700K", "i9-10850K", "i9-10900",
+  "i9-10900K"]
+"Intel 11. Gen (LGA1200)" = ["i5-11400", "i5-11500", "i5-11600", "i5-11600K", "i7-11700",
+  "i7-11700K", "i9-11900", "i9-11900K"]
+"Intel 12. Gen (LGA1700)" = ["i3-12100", "i3-12300", "i5-12400", "i5-12500", "i5-12600",
+  "i5-12600K", "i7-12700", "i7-12700K", "i9-12900", "i9-12900K", "i9-12900KS"]
+"Intel 13. Gen (LGA1700)" = ["i3-13100", "i5-13400", "i5-13500", "i5-13600", "i5-13600K",
+  "i7-13700", "i7-13700K", "i9-13900", "i9-13900K", "i9-13900KS"]
+"Intel 14. Gen (LGA1700)" = ["i3-14100", "i5-14400", "i5-14500", "i5-14600", "i5-14600K",
+  "i7-14700", "i7-14700K", "i9-14900", "i9-14900K", "i9-14900KS"]
+"Intel Core Ultra 200S (LGA1851)" = ["Ultra 5 225", "Ultra 5 235", "Ultra 5 245K",
+  "Ultra 7 265", "Ultra 7 265K", "Ultra 9 285", "Ultra 9 285K"]
+
+[cpu.amd]
+"Ryzen 1000 (AM4)" = ["Ryzen 3 1200", "Ryzen 3 1300X", "Ryzen 5 1400", "Ryzen 5 1500X",
+  "Ryzen 5 1600", "Ryzen 5 1600X", "Ryzen 7 1700", "Ryzen 7 1700X", "Ryzen 7 1800X"]
+"Ryzen 2000 (AM4)" = ["Ryzen 3 2200G", "Ryzen 5 2400G", "Ryzen 5 2600", "Ryzen 5 2600X",
+  "Ryzen 7 2700", "Ryzen 7 2700X"]
+"Ryzen 3000 (AM4)" = ["Ryzen 3 3100", "Ryzen 3 3200G", "Ryzen 3 3300X", "Ryzen 5 3400G",
+  "Ryzen 5 3500", "Ryzen 5 3500X", "Ryzen 5 3600", "Ryzen 5 3600X", "Ryzen 5 3600XT",
+  "Ryzen 7 3700X", "Ryzen 7 3800X", "Ryzen 7 3800XT", "Ryzen 9 3900", "Ryzen 9 3900X",
+  "Ryzen 9 3900XT", "Ryzen 9 3950X"]
+"Ryzen 4000 (AM4)" = ["Ryzen 3 4100", "Ryzen 5 4500", "Ryzen 5 4600G", "Ryzen 5 4650G",
+  "Ryzen 7 4700G"]
+"Ryzen 5000 (AM4)" = ["Ryzen 3 5300G", "Ryzen 5 5500", "Ryzen 5 5500GT", "Ryzen 5 5600",
+  "Ryzen 5 5600G", "Ryzen 5 5600GT", "Ryzen 5 5600X", "Ryzen 5 5600XT", "Ryzen 5 5600X3D",
+  "Ryzen 7 5700", "Ryzen 7 5700G", "Ryzen 7 5700X", "Ryzen 7 5700X3D", "Ryzen 7 5800",
+  "Ryzen 7 5800X", "Ryzen 7 5800XT", "Ryzen 7 5800X3D", "Ryzen 9 5900X", "Ryzen 9 5900XT",
+  "Ryzen 9 5950X"]
+"Ryzen 7000 (AM5)" = ["Ryzen 5 7500F", "Ryzen 5 7600", "Ryzen 5 7600X", "Ryzen 7 7700",
+  "Ryzen 7 7700X", "Ryzen 7 7800X3D", "Ryzen 9 7900", "Ryzen 9 7900X", "Ryzen 9 7900X3D",
+  "Ryzen 9 7950X", "Ryzen 9 7950X3D"]
+"Ryzen 8000 (AM5)" = ["Ryzen 3 8300G", "Ryzen 5 8400F", "Ryzen 5 8500G", "Ryzen 5 8600G",
+  "Ryzen 7 8700F", "Ryzen 7 8700G"]
+"Ryzen 9000 (AM5)" = ["Ryzen 5 9600", "Ryzen 5 9600X", "Ryzen 7 9700X", "Ryzen 7 9800X3D",
+  "Ryzen 9 9900X", "Ryzen 9 9900X3D", "Ryzen 9 9950X", "Ryzen 9 9950X3D"]
+
+# --- GPUs ----------------------------------------------------------------------
+
+[gpu]
+amd = ["RX 570", "RX 580", "RX 590", "RX 5500 XT", "RX 5600 XT", "RX 5700", "RX 5700 XT",
+  "RX 6400", "RX 6500 XT", "RX 6600", "RX 6600 XT", "RX 6650 XT", "RX 6700", "RX 6700 XT",
+  "RX 6750 XT", "RX 6800", "RX 6800 XT", "RX 6900 XT", "RX 6950 XT", "RX 7600", "RX 7600 XT",
+  "RX 7700 XT", "RX 7800 XT", "RX 7900 GRE", "RX 7900 XT", "RX 7900 XTX", "RX 9060 XT",
+  "RX 9070", "RX 9070 XT"]
+nvidia = ["GT 1030", "GTX 1050", "GTX 1050 Ti", "GTX 1060", "GTX 1070", "GTX 1070 Ti",
+  "GTX 1080", "GTX 1080 Ti", "GTX 1630", "GTX 1650", "GTX 1650 Super", "GTX 1660",
+  "GTX 1660 Super", "GTX 1660 Ti", "RTX 2060", "RTX 2060 Super", "RTX 2070", "RTX 2070 Super",
+  "RTX 2080", "RTX 2080 Super", "RTX 2080 Ti", "RTX 3050", "RTX 3060", "RTX 3060 Ti",
+  "RTX 3070", "RTX 3070 Ti", "RTX 3080", "RTX 3080 Ti", "RTX 3090", "RTX 3090 Ti", "RTX 4060",
+  "RTX 4060 Ti", "RTX 4070", "RTX 4070 Super", "RTX 4070 Ti", "RTX 4070 Ti Super", "RTX 4080",
+  "RTX 4080 Super", "RTX 4090", "RTX 5050", "RTX 5060", "RTX 5060 Ti", "RTX 5070",
+  "RTX 5070 Ti", "RTX 5080", "RTX 5090"]
+
+# --- Mainboards (by chipset) -----------------------------------------------------
+# cpus: the CPU groups above that run on these chipsets. note: what to check.
+
+[mainboard."Intel 100er (LGA1151)"]
+chipsets = ["H110", "B150", "H170", "Z170", "Q150", "Q170"]
+cpus = ["Intel 6. Gen (LGA1151)", "Intel 7. Gen (LGA1151)"]
+note = "7. Gen braucht ein BIOS-Update"
+
+[mainboard."Intel 200er (LGA1151)"]
+chipsets = ["B250", "H270", "Z270", "Q250", "Q270"]
+cpus = ["Intel 6. Gen (LGA1151)", "Intel 7. Gen (LGA1151)"]
+
+[mainboard."Intel 300er (LGA1151 v2)"]
+chipsets = ["H310", "B360", "B365", "H370", "Z370", "Z390", "Q370"]
+cpus = ["Intel 8. Gen (LGA1151 v2)", "Intel 9. Gen (LGA1151 v2)"]
+note = "Z370 braucht für die 9. Gen ein BIOS-Update"
+
+[mainboard."Intel 400er (LGA1200)"]
+chipsets = ["H410", "B460", "H470", "Z490", "Q470"]
+cpus = ["Intel 10. Gen (LGA1200)", "Intel 11. Gen (LGA1200)"]
+note = "11. Gen nur auf H470/Z490/Q470 (BIOS-Update), nicht auf H410/B460"
+
+[mainboard."Intel 500er (LGA1200)"]
+chipsets = ["H510", "B560", "H570", "Z590", "Q570"]
+cpus = ["Intel 10. Gen (LGA1200)", "Intel 11. Gen (LGA1200)"]
+
+[mainboard."Intel 600er (LGA1700)"]
+chipsets = ["H610", "B660", "H670", "Z690", "Q670"]
+cpus = ["Intel 12. Gen (LGA1700)", "Intel 13. Gen (LGA1700)", "Intel 14. Gen (LGA1700)"]
+note = "13./14. Gen braucht ein BIOS-Update; DDR4 oder DDR5 je nach Board"
+
+[mainboard."Intel 700er (LGA1700)"]
+chipsets = ["B760", "H770", "Z790"]
+cpus = ["Intel 12. Gen (LGA1700)", "Intel 13. Gen (LGA1700)", "Intel 14. Gen (LGA1700)"]
+note = "DDR4 oder DDR5 je nach Board"
+
+[mainboard."Intel 800er (LGA1851)"]
+chipsets = ["H810", "B860", "Z890"]
+cpus = ["Intel Core Ultra 200S (LGA1851)"]
+
+[mainboard."AMD 300er (AM4)"]
+chipsets = ["A320", "B350", "X370"]
+cpus = ["Ryzen 1000 (AM4)", "Ryzen 2000 (AM4)", "Ryzen 3000 (AM4)", "Ryzen 4000 (AM4)",
+  "Ryzen 5000 (AM4)"]
+note = "Ryzen 3000-5000 nur mit BIOS-Update (nicht jedes Board)"
+
+[mainboard."AMD 400er (AM4)"]
+chipsets = ["B450", "X470"]
+cpus = ["Ryzen 1000 (AM4)", "Ryzen 2000 (AM4)", "Ryzen 3000 (AM4)", "Ryzen 4000 (AM4)",
+  "Ryzen 5000 (AM4)"]
+note = "Ryzen 3000-5000 braucht je nach Stand ein BIOS-Update"
+
+[mainboard."AMD A520/B550 (AM4)"]
+chipsets = ["A520", "B550"]
+cpus = ["Ryzen 3000 (AM4)", "Ryzen 4000 (AM4)", "Ryzen 5000 (AM4)"]
+note = "keine Ryzen 1000/2000 und kein 3200G/3400G"
+
+[mainboard."AMD X570 (AM4)"]
+chipsets = ["X570"]
+cpus = ["Ryzen 2000 (AM4)", "Ryzen 3000 (AM4)", "Ryzen 4000 (AM4)", "Ryzen 5000 (AM4)"]
+note = "keine Ryzen 1000 und kein 2200G/2400G"
+
+[mainboard."AMD 600er (AM5)"]
+chipsets = ["A620", "B650", "B650E", "X670", "X670E"]
+cpus = ["Ryzen 7000 (AM5)", "Ryzen 8000 (AM5)", "Ryzen 9000 (AM5)"]
+note = "Ryzen 9000 braucht ein BIOS-Update; nur DDR5"
+
+[mainboard."AMD 800er (AM5)"]
+chipsets = ["B840", "B850", "X870", "X870E"]
+cpus = ["Ryzen 7000 (AM5)", "Ryzen 8000 (AM5)", "Ryzen 9000 (AM5)"]
+note = "nur DDR5"
+
+# --- SSDs ----------------------------------------------------------------------
+# key = "SSD <NVMe|SATA> <capacity>", capacities rounded to these sizes
+
+[ssd]
+capacities_gb = [120, 240, 256, 480, 500, 512, 1000, 2000, 4000, 8000]
+
+# --- Formula for whole desktop PCs (owner, 04.12.2026) ----------------------------
+# Value of a PC = sum over its parts of the part price, where a part price is the 10 %
+# quantile of the logged private prices of that part (the cheapest 10 %). A PC is a good
+# offer at (1 - pc_discount) × value or less, i.e. at least 15 % below its parts.
+# A part that is not recognized counts with its minimum price below.
+
+[formula]
+pc_discount = 0.15
+part_quantile = 0.10
+# A single part is a good offer when its price is within the cheapest 5 % of all logged
+# listings of that part – judged only once at least min_count prices are logged.
+part_good_quantile = 0.05
+min_count = 20
+
+# --- PSUs and cases (rough, owner gives prices later) ---------------------------------
+
+[psu]
+classes_w = [500, 650, 850]  # -> "Netzteil bis 499 W", "500-649 W", "650-849 W", "ab 850 W"
+
+[min_prices]          # € for parts of a PC that are not recognized
+psu_with_gpu = 15     # a desktop PC with a graphics card always has a PSU worth >= 15 €
+
+# Still open (owner):
+# [priorities]   weight per component kind (cpu, gpu high; case, psu low)
+# [prices]       start price per key, e.g. "RTX 3060" = 150 (until then prices only logged)

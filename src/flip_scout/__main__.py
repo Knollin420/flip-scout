@@ -107,6 +107,15 @@ def build(args: argparse.Namespace):
         willhaben=willhaben,
         messenger=messenger,
     )
+    pipeline.market = None
+    if willhaben is not None and cfg.settings.market_log:
+        from .components import load_catalog
+        from .market import MarketLogger
+
+        catalog = load_catalog(Path(args.config).parent / cfg.settings.catalog_file)
+        pipeline.market = MarketLogger(
+            store, willhaben, catalog, cfg.settings.market_paths, cfg.settings.market_rows
+        )
     monitor = Monitor(cfg, store, notifier)
     return cfg, store, api, notifier, pipeline, monitor
 
@@ -121,6 +130,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--once", action="store_true", help="ein Durchlauf, dann Ende")
     parser.add_argument("--test-notify", action="store_true", help="Telegram-Testnachricht")
     parser.add_argument("--diagnose", action="store_true", help="Vinted-Verbindung prüfen")
+    parser.add_argument(
+        "--market-report", type=float, metavar="TAGE", help="Preise aus dem Marktlog zeigen"
+    )
     parser.add_argument("--log-file", help="zusätzlich in Datei loggen (rotiert ab 5 MB)")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
@@ -152,6 +164,14 @@ def main(argv: list[str] | None = None) -> int:
         ok = notifier.send_text("🧪 Testnachricht von flip-scout – Telegram funktioniert!")
         log.info("Testnachricht %s", "gesendet" if ok else "FEHLGESCHLAGEN")
         return 0 if ok else 1
+
+    if args.market_report:
+        from .components import load_catalog
+        from .market import report
+
+        catalog = load_catalog(Path(args.config).parent / cfg.settings.catalog_file)
+        print(report(store, args.market_report, catalog))
+        return 0
 
     if args.diagnose:
         from .diagnose import run_diagnose
@@ -187,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
 
     monitor.started()
     pruned_day = ""
+    last_market = 0.0
     fast = {p.label: p.interval_minutes for p in cfg.profiles.values() if p.interval_minutes}
     log.info(
         "flip-scout läuft – Intervall %g min%s",
@@ -206,6 +227,11 @@ def main(argv: list[str] | None = None) -> int:
                     result.requests_ok + result.requests_failed,
                 )
                 monitor.after_run(result)
+            if pipeline.market and (
+                time.time() - last_market >= 60 * cfg.settings.market_interval_minutes - 30
+            ):
+                last_market = time.time()
+                pipeline.market.scan()
             monitor.maybe_heartbeat()
             today = cfg.settings.day(time.time())
             if today != pruned_day:

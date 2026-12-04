@@ -104,6 +104,7 @@ define *how* listings are checked. Searches themselves are managed in Telegram.
 | `model_research` | the listing does not settle the rule but names the exact model: the AI looks the model up on the web (CPUs, RAM type; Claude web search, cached per model, daily limit) |
 | `sizes`, `photo_check` | size filter (e.g. shoes), text-only check without photos |
 | `min_seller_feedback`, `interval_minutes` | minimum seller ratings, own search interval |
+| `market_log` (setting) | log every new willhaben PC / PC part listing with the components found (`components.toml`, no AI); `--market-report DAYS` shows typical prices |
 | `min_units`, `min_units_in_title` | only sets/lots with at least N pieces (the AI counts; optional free title check) |
 | `cheapest_pages`, `cheapest_max_checks` | "Günstigste finden": result pages per term, max. item pages / AI calls |
 

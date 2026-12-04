@@ -51,6 +51,22 @@ CREATE TABLE IF NOT EXISTS hits (
     url       TEXT,
     briefing  TEXT
 );
+CREATE TABLE IF NOT EXISTS market (
+    ad_id      INTEGER PRIMARY KEY,
+    source     TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    price      REAL,
+    condition  TEXT,
+    private    INTEGER,
+    location   TEXT,
+    published  REAL,
+    first_seen REAL NOT NULL,
+    components TEXT NOT NULL DEFAULT '{}',
+    url        TEXT,
+    text       TEXT
+);
+CREATE INDEX IF NOT EXISTS market_kind ON market (kind, first_seen);
 CREATE TABLE IF NOT EXISTS kv (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -282,3 +298,27 @@ class Store:
 
     def delete(self, key: str) -> None:
         self._exec("DELETE FROM kv WHERE key = ?", (key,))
+
+    # --- market log (willhaben hardware) --------------------------------------
+
+    def market_add(self, row: dict) -> bool:
+        """Stores a listing once (first sighting). True = new."""
+        cur = self._exec(
+            "INSERT OR IGNORE INTO market (ad_id, source, kind, title, price, condition,"
+            " private, location, published, first_seen, components, url, text)"
+            " VALUES (:ad_id, :source, :kind, :title, :price, :condition, :private,"
+            " :location, :published, :first_seen, :components, :url, :text)",
+            row,
+        )
+        return cur.rowcount > 0
+
+    def market_rows(self, kind: str | None = None, since: float = 0) -> list[dict]:
+        sql = "SELECT * FROM market WHERE first_seen >= ?"
+        args: tuple = (since,)
+        if kind:
+            sql += " AND kind = ?"
+            args += (kind,)
+        rows = [dict(r) for r in self._all(sql + " ORDER BY first_seen", args)]
+        for r in rows:
+            r["components"] = json.loads(r["components"] or "{}")
+        return rows
