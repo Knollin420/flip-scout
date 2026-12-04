@@ -395,6 +395,13 @@ class Pipeline:
                     warnings.append(f"⚠️ Foto-Check fehlgeschlagen ({exc})")
                 self._keep_research(profile, ai_data, researched)  # photos showed nothing new
             decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
+            if not decision.notify and self._still_unclear(profile, ai_data, full_text):
+                ai_data = self._full_photo_check(
+                    profile, item, ai_data, researched, full_text, warnings
+                )
+                decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
+                if not decision.notify:
+                    return self._skip(search, item, f"alle Fotos: {decision.reason}")
             if not decision.notify:
                 return self._skip(search, item, f"Foto-Check: {decision.reason}")
             sure = decision.reason == "passt"
@@ -419,10 +426,12 @@ class Pipeline:
                 item.photo_cache[url] = self.client_for(item.source).download_photo(url)
         return [p for url in item.photo_urls[:count] if (p := item.photo_cache.get(url))]
 
-    def _ai(self, profile: Profile, item: Item, photos: list[tuple[bytes, str]]) -> AIResponse:
+    def _ai(
+        self, profile: Profile, item: Item, photos: list[tuple[bytes, str]], focus: str = ""
+    ) -> AIResponse:
         assert self.ai is not None
         try:
-            resp = self.ai.check(profile, item, photos)
+            resp = self.ai.check(profile, item, photos, focus=focus)
         except AIRetryLater as exc:
             raise RetryItem(f"KI vorübergehend nicht erreichbar: {exc}") from exc
         except AIUnavailable as exc:
@@ -497,6 +506,61 @@ class Pipeline:
             warnings.append(f"🌐 Recherche {model}: {' · '.join(p for p in parts if p)}{source}")
         self._keep_research(profile, ai_data, settled)
         return settled
+
+    FULL_PHOTO_FOCUS = (
+        "Bisher unklar: {what}. Sieh dir JEDES Foto genau an und lies alles ab, was dazu "
+        "Auskunft gibt: Aufkleber neben dem Touchpad oder auf der Unterseite (CPU-Logo, "
+        "Modellnummer, Produktnummer/P/N, Seriennummer), Typenschild, RAM-Riegel mit "
+        "Aufkleber ('PC5-…' = DDR5, 'PC4-…' = DDR4), geöffnete Systeminfo, Task-Manager, "
+        "BIOS oder 'Über diesen Mac' auf dem Bildschirm, Verpackung/Datenblatt. "
+        "geraet_modell: auch eine abgelesene Modell- oder Produktnummer eintragen."
+    )
+
+    def _still_unclear(self, profile: Profile, ai_data: dict | None, text: str) -> bool:
+        return bool(
+            profile.full_photo_check
+            and profile.cpu_check
+            and ai_data
+            and ai_data.get("passt") != "nein"
+            and cpu_check_problem(profile, ai_data, text) in UNKNOWN_PROBLEMS
+        )
+
+    def _full_photo_check(
+        self,
+        profile: Profile,
+        item: Item,
+        ai_data: dict,
+        researched: dict,
+        text: str,
+        warnings: list[str],
+    ) -> dict:
+        """Last try before an unclear listing is dropped: the AI looks at ALL photos for
+        stickers, type plates and system info; a model number found there is researched."""
+        count = self.cfg.ai.max_full_photos
+        if len(item.photo_urls) <= self.cfg.ai.max_images or not self.ai_budget_left():
+            photos = []  # the photo check already saw every photo
+        else:
+            photos = self._photos(item, count=count)
+        what = cpu_check_problem(profile, ai_data, text)
+        if photos:
+            try:
+                resp = self._ai(
+                    profile, item, photos, focus=self.FULL_PHOTO_FOCUS.format(what=what)
+                )
+            except AIUnavailable as exc:
+                log.info("Prüfung aller Fotos fehlgeschlagen: %s", exc)
+            else:
+                ai_data = resp.data
+                self._keep_research(profile, ai_data, researched)
+                log.info("Alle %d Fotos geprüft: %s", len(photos), ai_data.get("cpu") or "?")
+        if cpu_check_problem(profile, ai_data, text) in UNKNOWN_PROBLEMS:
+            # a model or product number read from a sticker: look it up
+            settled = self._research(profile, item, ai_data, text, warnings)
+            if settled:
+                researched.update(settled)
+        if cpu_check_problem(profile, ai_data, text) not in UNKNOWN_PROBLEMS:
+            warnings.append(f"📷 aus allen Fotos geklärt ({len(photos) or len(item.photo_urls)})")
+        return ai_data
 
     @staticmethod
     def _keep_research(profile: Profile, ai_data: dict, settled: dict) -> None:

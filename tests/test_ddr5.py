@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from flip_scout.ai import build_schema, build_system
@@ -241,3 +243,51 @@ def test_profile_price_limit_300(repo_config):
 
     p = repo_config.profiles["laptop_ddr5"]
     assert p.cpu_check == "ddr5" and price_limit(p, Search(1, "S")) == 300
+
+
+def run_photos(env, store, cfg, answers, photos, research=None):
+    cfg.profiles["ddr5"] = replace(PROFILE, full_photo_check=True)
+    ai = FakeAI(*answers)
+    if research is not None:
+        ai.research_answer = research
+    pipe, vinted, _, notifier = env(ai)
+    store.add_search("DDR5", "ddr5", [""])
+    pipe.run_once()
+    vinted.results[""] = [make_item(1, title="Laptop", price=250, photos=photos)]
+    return pipe.run_once().hits, ai, notifier
+
+
+def test_all_photos_settle_an_unclear_laptop(env, store, cfg):
+    still = unknown(cpu="Intel Core i5-1235U", passt="unklar")
+    found = unknown(cpu="Intel Core i5-1235U", ram_typ="DDR5")  # RAM sticker on photo 7
+    hits, ai, notifier = run_photos(env, store, cfg, [still, still, found], photos=9)
+    assert hits == 1
+    assert [n for *_, n in ai.calls] == [0, 3, 9]  # text, photo check, all photos
+    assert "PC5-" in ai.focus and "RAM-Typ nicht erkennbar" in ai.focus
+    assert "📷 aus allen Fotos geklärt (9)" in notifier.hits[0]
+
+
+def test_no_extra_check_when_all_photos_were_already_seen(env, store, cfg):
+    still = unknown(cpu="Intel Core i5-1235U")
+    hits, ai, _ = run_photos(env, store, cfg, [still], photos=3)
+    assert hits == 0 and [n for *_, n in ai.calls] == [0, 3]
+
+
+def test_model_number_from_a_sticker_is_researched(env, store, cfg):
+    still = unknown()
+    sticker = unknown(geraet_modell="HP 240 G10 7N0G1EA")
+    research = {"gefunden": True, "cpus": ["Intel Core i3-1315U"], "ram_typen": ["DDR5"]}
+    hits, ai, _ = run_photos(env, store, cfg, [still, still, sticker], photos=6, research=research)
+    assert hits == 1 and ai.researched == ["HP 240 G10 7N0G1EA"]
+
+
+def test_ddr4_found_on_all_photos_is_dropped(env, store, cfg):
+    still = unknown(cpu="Intel Core i5-1235U")
+    ddr4 = unknown(cpu="Intel Core i5-1235U", ram_typ="DDR4")
+    hits, ai, _ = run_photos(env, store, cfg, [still, still, ddr4], photos=8)
+    assert hits == 0 and len(ai.calls) == 3
+
+
+def test_all_photo_check_only_for_the_cpu_searches(repo_config):
+    on = {k for k, p in repo_config.profiles.items() if p.full_photo_check}
+    assert on == {"laptop", "minipc", "laptop_ddr5"}

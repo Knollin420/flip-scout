@@ -236,8 +236,13 @@ class AIChecker:
         self.client = client
 
     def check(
-        self, profile: Profile, item: Item, images: list[tuple[bytes, str]] | None = None
+        self,
+        profile: Profile,
+        item: Item,
+        images: list[tuple[bytes, str]] | None = None,
+        focus: str = "",
     ) -> AIResponse:
+        """focus: extra instruction for this check (e.g. what to look for on the photos)."""
         import anthropic
 
         content: list[dict] = []
@@ -258,6 +263,8 @@ class AIChecker:
             if images
             else "Prüfe die Anzeige anhand des Textes (Fotos folgen ggf. später)."
         )
+        if focus:
+            task += f"\n{focus}"
         content.append({"type": "text", "text": f"{task}\n\n{build_listing_text(item)}"})
 
         try:

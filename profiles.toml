@@ -371,6 +371,7 @@ check_icloud = false
 label = "Mini-PC"
 emoji = "📦"
 cpu_check = "minipc"          # Prozessor prüft rules.py nach festen Regeln (cpu.py), Mobil-CPU nötig
+full_photo_check = true       # CPU unklar: KI prüft ALLE Fotos (Aufkleber, Typenschild, Systeminfo)
 exclude = ["defekt", "kaputt", "bastler", "für teile", "imac", "celeron", "pentium", "atom",
            "athlon", "core 2", "core2"]
 exclude_desc = ["ich suche", "nur tausch"]
@@ -393,6 +394,7 @@ check_icloud = false
 label = "Laptop (sparsam)"
 emoji = "🔋"
 cpu_check = "laptop"
+full_photo_check = true       # CPU unklar: KI prüft ALLE Fotos (Aufkleber, Typenschild, Systeminfo)
 exclude = ["für teile", "chromebook", "chrome book", "mediatek", "snapdragon", "celeron",
            "pentium", "atom", "athlon", "core 2", "core2",
            "i3-2", "i3-3", "i3-4", "i3-5", "i3-6", "i3-7", "i3-8", "i3-10",
@@ -422,6 +424,7 @@ emoji = "⚡"
 cpu_check = "ddr5"            # Laptop muss DDR5/LPDDR5 nutzen (DDR5-CPU allein reicht nicht);
                               # RAM darf fehlen, wenn der Laptop für DDR5 gebaut ist
 model_research = true         # RAM-Typ nicht in der Anzeige, aber genaues Modell: KI sucht im Web
+full_photo_check = true       # noch unklar: KI prüft ALLE Fotos (Aufkleber, Typenschild, Systeminfo)
 exclude = ["für teile", "chromebook", "chrome book", "celeron n4", "celeron n3", "celeron n5",
            "pentium n", "atom", "core 2", "core2"]
 exclude_desc = ["ich suche", "nur tausch", "chromebook", "chrome os", "chromeos"]

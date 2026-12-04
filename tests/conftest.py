@@ -75,8 +75,9 @@ class FakeAI:
         self.calls: list[tuple[str, int, int]] = []  # (profile, item id, number of images)
         self.raise_exc: Exception | None = None
 
-    def check(self, profile, item, images=None):
+    def check(self, profile, item, images=None, focus=""):
         self.calls.append((profile.key, item.id, len(images or [])))
+        self.focus = focus
         if self.raise_exc:
             raise self.raise_exc
         data = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]

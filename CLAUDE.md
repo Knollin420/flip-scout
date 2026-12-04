@@ -106,6 +106,21 @@ Code, Commits und README auf Englisch.
   ab 3 Stück (`min_units = 3`, KI zählt `stueckzahl`; `min_units_in_title`: Titel muss Anzahl
   oder Set/Lot/Pack nennen). Steckertyp muss in Österreich passen.
 
+## Unklare CPU/RAM-Typen (seit 04.12.2026)
+
+- Nur für Mini-PC, Laptop (sparsam, bis 100 €) und Laptop DDR5 (Besitzer-Entscheidung):
+  `full_photo_check` – bleibt nach dem Foto-Check CPU oder RAM-Typ unklar, prüft die KI ALLE
+  Fotos (bis `ai.max_full_photos` = 12) auf Aufkleber, Typenschild, Systeminfo; eine dort
+  gelesene Modellnummer wird recherchiert (wenn `model_research`).
+- Geplant (Besitzer will es, nur willhaben, NICHT Vinted): Bleibt es unklar, schreibt die KI
+  eine Frage an den Verkäufer, der Bot schickt sie automatisch und meldet je nach Antwort.
+  Antworten lesen ist noch nicht gebaut: braucht ein gültiges willhaben-Cookie, um den
+  Posteingang der Webseite zu untersuchen. Auf Vinted keine Nachrichten (Login, ToS).
+  Nach der Antwort (Besitzer 04.12.): Ist der Laptop danach uninteressant, schreibt der Bot
+  dem Verkäufer genau „Ah okay, vielen dank für die Antwort dann habe ich leider doch kein
+  Interesse“. Ist die Antwort gut, kommt der Treffer nach Telegram (mit Frage + Antwort), und
+  der Besitzer schreibt selbst weiter; der Bot schreibt dann nichts mehr.
+
 ## Pausierte Vinted-Suchen (Besitzer-Entscheidung 04.12.2026)
 
 - Auf Vinted pausiert: iPhone, Google Pixel, Nothing Phone (3), MacBook ab 2020, Nintendo
@@ -113,7 +128,8 @@ Code, Commits und README auf Englisch.
 
 ## Laptop mit DDR5 (seit 04.12.2026)
 
-- Profil `laptop_ddr5` (bis 300 €, Vinted Laptops 3580 + willhaben Notebooks), `cpu_check =
+- Läuft nur auf willhaben (Besitzer 04.12.: Vinted-Suche „Laptop DDR5“ pausiert lassen).
+- Profil `laptop_ddr5` (bis 300 €, willhaben Notebooks), `cpu_check =
   "ddr5"`. Besitzer-Entscheidung 04.12.: Der Laptop muss **für DDR5/LPDDR5 gebaut** sein; eine
   DDR5-fähige CPU allein reicht NICHT (z.B. HP ProBook 440 G9: i5-1235U, aber DDR4). Fehlender
   RAM ist ausdrücklich okay (dann zählt der Typ der Steckplätze bzw. des Modells).

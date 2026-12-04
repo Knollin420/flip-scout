@@ -99,6 +99,7 @@ class AISettings:
     model: str = "claude-haiku-5-5"
     max_images: int = 3
     max_checks_per_day: int = 3000
+    max_full_photos: int = 12  # full_photo_check: photos per listing
     max_research_per_day: int = 40  # web research of device models (cost brake)
     price_per_web_search: float = 0.01  # USD, only for /status
     price_input_per_mtok: float = 0.10
@@ -152,6 +153,9 @@ class Profile:
     # cpu_check profiles: if the CPU is not in the listing but the exact device model is,
     # the AI looks the model up on the web (Claude web search, ~1 cent per search)
     model_research: bool = False
+    # Still unclear after the photo check (CPU/RAM type unknown): one more AI check with ALL
+    # photos (up to ai.max_full_photos), looking for stickers, type plates, system info
+    full_photo_check: bool = False
 
     def __post_init__(self) -> None:
         if not self.label:

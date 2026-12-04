@@ -100,6 +100,7 @@ define *how* listings are checked. Searches themselves are managed in Telegram.
 | `exclude`, `exclude_desc`, `require_any` | free word filters (title / title + description / must contain) |
 | `ok_defects`, `no_go`, `check_icloud` | acceptable defects, reasons to skip, activation-lock check |
 | `cpu_check` | `laptop` / `minipc`: the AI reads the CPU, `cpu.py` decides with fixed rules; `ddr5`: DDR5/LPDDR5 must be built in (RAM type from text, photos or research; a DDR5-capable CPU alone is not enough) |
+| `full_photo_check` | CPU or RAM type still unclear after the photo check: one more AI check with all photos (stickers, type plate, system info) |
 | `model_research` | the listing does not settle the rule but names the exact model: the AI looks the model up on the web (CPUs, RAM type; Claude web search, cached per model, daily limit) |
 | `sizes`, `photo_check` | size filter (e.g. shoes), text-only check without photos |
 | `min_seller_feedback`, `interval_minutes` | minimum seller ratings, own search interval |
