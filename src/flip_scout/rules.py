@@ -126,15 +126,16 @@ def title_model(profile: Profile, title: str) -> str | None:
     return kept.pop() if len(kept) == 1 else None
 
 
-def find_phrase(text: str, words: list[str]) -> str | None:
-    """Like find_word, but a phrase right after 'kein/keine/nicht/ohne' does not count."""
+def find_phrase(text: str, words: list[str], max_between: int = 2) -> str | None:
+    """Like find_word, but a phrase right after 'kein/keine/nicht/ohne' does not count.
+    max_between: words allowed between the negation and the phrase ('nicht über WhatsApp':
+    1). 0 = only a direct negation ('kein DDR5', but not 'ohne RAM, DDR5-Slot')."""
     hay = _norm(text)
+    negated = re.compile(rf"\b(kein|keine|nicht|ohne)(\s+\S+){{0,{max_between}}}\s*$")
     for word in words:
         w = _norm(word)
         for m in re.finditer(re.escape(w), hay):
-            before = hay[max(0, m.start() - 30) : m.start()]
-            # 'nicht über WhatsApp', 'kein Festpreis': up to two words between
-            if not re.search(r"\b(kein|keine|nicht|ohne)(\s+\S+){0,2}\s*$", before):
+            if not negated.search(hay[max(0, m.start() - 30) : m.start()]):
                 return word
     return None
 
@@ -199,26 +200,69 @@ class Decision:
     warnings: list[str] = field(default_factory=list)
 
 
-DDR5_WORDS = ["ddr5", "lpddr5", "lpddr5x", "ddr 5"]
+DDR5_WORDS = ["ddr5", "ddr 5", "pc5-"]  # also matches LPDDR5(X)
+OLD_RAM_WORDS = ["ddr4", "ddr 4", "pc4-", "ddr3", "ddr 3", "pc3-"]  # also LPDDR4(X)/LPDDR3
+RAM_UNKNOWN = "RAM-Typ nicht erkennbar"
+UNKNOWN_PROBLEMS = (CPU_UNKNOWN, RAM_UNKNOWN)
+
+
+def ram_kind(value: str) -> str | None:
+    """'DDR5' / 'LPDDR5X' -> 'ddr5'; 'DDR4' / 'LPDDR4X' / 'DDR3' -> 'old'; else None."""
+    v = (value or "").lower().replace(" ", "")
+    if "ddr5" in v:
+        return "ddr5"
+    if "ddr4" in v or "ddr3" in v:
+        return "old"
+    return None
+
+
+def ram_from_text(text: str) -> tuple[str | None, str | None]:
+    """RAM type the listing names itself (not negated): ('ddr5'|'old'|None, word).
+    Both named ('DDR4, aufrüstbar auf DDR5?'): None, the AI decides."""
+    new = find_phrase(text, DDR5_WORDS, max_between=0)
+    old = find_phrase(text, OLD_RAM_WORDS, max_between=0)
+    if new and not old:
+        return "ddr5", new
+    if old and not new:
+        return "old", old
+    return None, None
 
 
 def cpu_check_problem(profile: Profile, ai: dict, text: str = "") -> str | None:
-    """CPU rule of a cpu_check profile: None = ok, CPU_UNKNOWN or the reason it is not.
-    ddr5: a CPU that clearly supports DDR5; if the CPU is unknown, DDR5 named in the
-    listing (not negated) is enough."""
+    """CPU rule of a cpu_check profile: None = ok, CPU_UNKNOWN/RAM_UNKNOWN or the reason.
+    ddr5: DDR5/LPDDR5 must really be built in. A CPU without DDR5 support rules it out;
+    a DDR5-capable CPU alone is not enough (many such laptops have DDR4). The RAM type
+    comes from the listing text, else from the AI (text, photos) or the model research."""
     cpu = ai.get("cpu", "")
     if profile.cpu_check == "ddr5":
         problem = ddr5_problem(cpu)
-        if problem == CPU_UNKNOWN and find_phrase(text, DDR5_WORDS):
+        if problem not in (None, CPU_UNKNOWN):
+            return problem  # the CPU cannot use DDR5 at all
+        kind, word = ram_from_text(text)
+        if kind is None:
+            kind, word = ram_kind(ai.get("ram_typ", "")), ai.get("ram_typ", "")
+        if kind == "ddr5":
             return None
-        return problem
+        if kind == "old":
+            return f"kein DDR5-RAM verbaut ({word.upper()})"
+        return RAM_UNKNOWN
     return cpu_problem(cpu, ai.get("cpu_kerne") or None, profile.cpu_check == "minipc")
 
 
+def cpu_variant_problem(profile: Profile, cpu: str) -> str | None:
+    """CPU part of the rule only (for researched CPU variants)."""
+    if profile.cpu_check == "ddr5":
+        return ddr5_problem(cpu)
+    return cpu_problem(cpu, None, profile.cpu_check == "minipc")
+
+
 def title_cpu_problem(profile: Profile, title: str) -> str | None:
-    """Free check (ddr5 profiles): the title names a CPU that clearly has no DDR5."""
+    """Free check (ddr5 profiles): the title names DDR4 or a CPU that has no DDR5."""
     if profile.cpu_check != "ddr5":
         return None
+    kind, word = ram_from_text(title)
+    if kind == "old":
+        return f"Titel: kein DDR5-RAM ({word.upper()})"
     problem = ddr5_problem(title)
     if problem in (None, CPU_UNKNOWN) or problem.startswith("CPU nicht in der"):
         return None
@@ -250,9 +294,9 @@ def decide(
     if profile.cpu_check:
         # The AI only reads the CPU; whether it is good enough is decided by fixed rules.
         problem = cpu_check_problem(profile, ai, text)
-        if problem == CPU_UNKNOWN:
+        if problem in UNKNOWN_PROBLEMS:
             if final:
-                return Decision(False, f"{CPU_UNKNOWN} ({ai.get('cpu') or '?'})")
+                return Decision(False, f"{problem} ({ai.get('cpu') or '?'})")
         elif problem:
             return Decision(False, problem)
         tier = cpu_limit(profile, ai) if problem is None else None

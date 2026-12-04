@@ -129,6 +129,8 @@ def format_hit(
             body.append("🔎 " + " – ".join(x for x in (model, zustand) if x))
         if profile.min_units and (units := int(ai.get("stueckzahl") or 0)) > 0:
             body.append(f"📦 {units} Stück · {item.price / units:.2f} € pro Stück")
+        if ai.get("ram_typ") and ai["ram_typ"] != "unbekannt":
+            body.append(f"🧠 RAM-Typ: {ai['ram_typ']}")
         if ai.get("cpu"):
             cores = f" ({ai['cpu_kerne']} Kerne)" if ai.get("cpu_kerne") else ""
             body.append(f"🧩 CPU: {ai['cpu']}{cores}")

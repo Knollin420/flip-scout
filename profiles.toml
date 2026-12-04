@@ -417,10 +417,11 @@ cpu_other_key = "andere sparsame CPU"
 "andere sparsame CPU" = 50
 
 [profile.laptop_ddr5]
-label = "Laptop mit DDR5-CPU"
+label = "Laptop mit DDR5"
 emoji = "⚡"
-cpu_check = "ddr5"            # cpu.py entscheidet: Prozessor unterstützt DDR5/LPDDR5
-model_research = true         # CPU nicht in der Anzeige, aber genaues Modell: KI sucht im Web
+cpu_check = "ddr5"            # Laptop muss DDR5/LPDDR5 nutzen (DDR5-CPU allein reicht nicht);
+                              # RAM darf fehlen, wenn der Laptop für DDR5 gebaut ist
+model_research = true         # RAM-Typ nicht in der Anzeige, aber genaues Modell: KI sucht im Web
 exclude = ["für teile", "chromebook", "chrome book", "celeron n4", "celeron n3", "celeron n5",
            "pentium n", "atom", "core 2", "core2"]
 exclude_desc = ["ich suche", "nur tausch", "chromebook", "chrome os", "chromeos"]
@@ -434,7 +435,7 @@ no_go = ["startet nicht / kein Lebenszeichen", "Mainboard-/Platinendefekt oder W
 check_icloud = false
 
 [profile.laptop_ddr5.max_prices]
-"Laptop mit DDR5-CPU" = 400
+"Laptop mit DDR5" = 300
 
 [profile.ryzen]
 label = "Ryzen-CPU"

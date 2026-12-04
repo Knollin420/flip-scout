@@ -99,8 +99,8 @@ define *how* listings are checked. Searches themselves are managed in Telegram.
 | `title_models`, `title_skip_models` | free price/model check when the title names exactly one model |
 | `exclude`, `exclude_desc`, `require_any` | free word filters (title / title + description / must contain) |
 | `ok_defects`, `no_go`, `check_icloud` | acceptable defects, reasons to skip, activation-lock check |
-| `cpu_check` | `laptop` / `minipc` / `ddr5`: the AI reads the CPU, `cpu.py` decides with fixed rules |
-| `model_research` | CPU not in the listing but the exact model is: the AI looks the model up on the web (Claude web search, cached per model, daily limit) |
+| `cpu_check` | `laptop` / `minipc`: the AI reads the CPU, `cpu.py` decides with fixed rules; `ddr5`: DDR5/LPDDR5 must be built in (RAM type from text, photos or research; a DDR5-capable CPU alone is not enough) |
+| `model_research` | the listing does not settle the rule but names the exact model: the AI looks the model up on the web (CPUs, RAM type; Claude web search, cached per model, daily limit) |
 | `sizes`, `photo_check` | size filter (e.g. shoes), text-only check without photos |
 | `min_seller_feedback`, `interval_minutes` | minimum seller ratings, own search interval |
 | `min_units`, `min_units_in_title` | only sets/lots with at least N pieces (the AI counts; optional free title check) |

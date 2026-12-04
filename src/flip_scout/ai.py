@@ -57,6 +57,8 @@ def build_schema(profile: Profile) -> dict:
         props["cpu_kerne"] = {"type": "integer"}
     if profile.cpu_check and profile.model_research:
         props["geraet_modell"] = {"type": "string"}
+    if profile.cpu_check == "ddr5":
+        props["ram_typ"] = {"type": "string", "enum": RAM_TYPES}
     if profile.min_units:
         props["stueckzahl"] = {"type": "integer"}
     return {
@@ -135,6 +137,16 @@ def build_system(profile: Profile) -> str:
             "Ob der Prozessor reicht, entscheidest NICHT du: Setze passt nicht wegen der CPU auf "
             "'nein'. Ist die CPU aus dem Text nicht bestimmbar, setze passt = 'unklar'.",
         ]
+        if profile.cpu_check == "ddr5":
+            parts += [
+                "ram_typ: der Arbeitsspeicher-Typ, den dieser Laptop nutzt: der eingebaute RAM "
+                "oder, wenn der RAM fehlt/ausgebaut ist, der Typ der Steckplätze ('ohne RAM, "
+                "DDR5-Slot' = DDR5). NUR wenn er im Text steht oder auf den Fotos zu sehen ist "
+                "(RAM-Aufkleber 'PC5-…' = DDR5, 'PC4-…' = DDR4, Systeminfo/BIOS-Screenshot, "
+                "Datenblatt-Foto). NICHT aus der CPU ableiten: Viele Laptops mit DDR5-fähiger "
+                "CPU haben trotzdem DDR4. Sonst 'unbekannt'. Fehlender RAM ist kein Grund für "
+                "passt = 'nein'; ob der RAM-Typ passt, entscheidest NICHT du.",
+            ]
         if profile.model_research:
             parts += [
                 "geraet_modell: die genaue Modellbezeichnung des Geräts, wie sie in Text oder "
@@ -184,25 +196,31 @@ def build_listing_text(item: Item) -> str:
     )
 
 
+RAM_TYPES = ["DDR5", "LPDDR5", "LPDDR5X", "DDR4", "LPDDR4", "LPDDR4X", "DDR3", "unbekannt"]
+
 RESEARCH_SCHEMA = {
     "type": "object",
     "properties": {
         "gefunden": {"type": "boolean"},
         "cpus": {"type": "array", "items": {"type": "string"}},
+        "ram_typen": {"type": "array", "items": {"type": "string"}},
         "quelle": {"type": "string"},
     },
-    "required": ["gefunden", "cpus", "quelle"],
+    "required": ["gefunden", "cpus", "ram_typen", "quelle"],
     "additionalProperties": False,
 }
 
 RESEARCH_SYSTEM = (
     "Du recherchierst technische Daten eines Geräts im Internet. Suche nach dem genauen "
     "Modell (Herstellerseite, Datenblatt, Notebookcheck, Händlerseiten) und gib zurück, mit "
-    "welchem Prozessor bzw. welchen Prozessoren es verkauft wurde. Antworte nur mit JSON:\n"
+    "welchem Prozessor bzw. welchen Prozessoren und mit welchem Arbeitsspeicher-Typ es "
+    "verkauft wurde. Antworte nur mit JSON:\n"
     "- gefunden: true, wenn du das Modell sicher gefunden hast.\n"
     "- cpus: alle Prozessoren, die es in diesem Modell gab, mit genauer Modellnummer (z.B. "
     "'Intel Core i5-1235U', 'AMD Ryzen 5 7530U'). Gibt es mehrere Ausstattungsvarianten, alle "
     "auflisten. Leer, wenn nicht gefunden.\n"
+    "- ram_typen: der Arbeitsspeicher-Typ laut Datenblatt (z.B. 'DDR4', 'DDR5', 'LPDDR5'). Gab "
+    "es Varianten mit verschiedenem Typ, alle auflisten. Leer, wenn nicht gefunden.\n"
     "- quelle: die URL, aus der die Angabe stammt ('' wenn keine).\n"
     "Höchstens 2 Suchen. Nichts erfinden: lieber gefunden = false."
 )

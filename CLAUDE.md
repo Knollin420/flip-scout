@@ -111,16 +111,21 @@ Code, Commits und README auf Englisch.
 - Auf Vinted pausiert: iPhone, Google Pixel, Nothing Phone (3), MacBook ab 2020, Nintendo
   Switch, RAM. Die willhaben-Suchen dazu laufen weiter. Nicht ohne Rückfrage fortsetzen.
 
-## Laptop mit DDR5-CPU (seit 04.12.2026)
+## Laptop mit DDR5 (seit 04.12.2026)
 
-- Profil `laptop_ddr5` (bis 400 €, Vinted Laptops 3580 + willhaben Notebooks): `cpu_check =
-  "ddr5"`, `cpu.ddr5_problem` entscheidet (Intel ab 12. Gen/Core Ultra/N100, Ryzen 6000/7x35+/
-  8000+, nicht 7x30; Apple ab M2). Steht DDR5 im Text (nicht verneint) und die CPU ist
-  unbekannt: reicht.
-- `model_research`: Nur wenn CPU UND DDR5 nicht in der Anzeige stehen, aber `geraet_modell`
-  bekannt ist, sucht die KI das Modell im Web (`AIChecker.research`, web_search_20250305,
-  max. 2 Suchen, ca. 1,2 Cent). Ergebnis pro Modell in `kv` gecacht (`research:<modell>`),
-  Tageslimit `ai.max_research_per_day`. Mehrere CPU-Varianten mit/ohne DDR5: Fotos entscheiden.
+- Profil `laptop_ddr5` (bis 300 €, Vinted Laptops 3580 + willhaben Notebooks), `cpu_check =
+  "ddr5"`. Besitzer-Entscheidung 04.12.: Der Laptop muss **für DDR5/LPDDR5 gebaut** sein; eine
+  DDR5-fähige CPU allein reicht NICHT (z.B. HP ProBook 440 G9: i5-1235U, aber DDR4). Fehlender
+  RAM ist ausdrücklich okay (dann zählt der Typ der Steckplätze bzw. des Modells).
+- Regeln (`rules.cpu_check_problem`): CPU ohne DDR5-Fähigkeit (`cpu.ddr5_problem`) schließt
+  aus. RAM-Typ aus dem Text (`ram_from_text`, nicht verneint; DDR4 im Text = kostenlos raus,
+  noch vor der KI), sonst KI-Feld `ram_typ` (Text/Fotos, nie aus der CPU abgeleitet), sonst
+  Recherche. RAM-Typ unklar = nicht melden.
+- `model_research`: Nur wenn die Anzeige es nicht entscheidet, aber `geraet_modell` bekannt
+  ist, sucht die KI das Modell im Web (`AIChecker.research`: CPUs + RAM-Typen,
+  web_search_20250305, max. 2 Suchen, ca. 1,2 Cent). Pro Modell in `kv` gecacht
+  (`research2:<modell>`), Tageslimit `ai.max_research_per_day`. Varianten mit DDR4 und DDR5:
+  nur die Fotos können entscheiden.
 - Guthaben-Warnung: Bei „credit balance too low“ schickt der Bot einmal pro Tag eine
   Telegram-Nachricht (30.11.–04.12.2026 war das Guthaben leer, der Bot war 4 Tage blind).
 

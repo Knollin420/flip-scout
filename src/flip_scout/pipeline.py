@@ -18,12 +18,12 @@ from dataclasses import dataclass, field, replace
 
 from .ai import AIChecker, AIResponse, AIRetryLater, AIUnavailable
 from .config import Config, Profile
-from .cpu import UNKNOWN as CPU_UNKNOWN
 from .notify import Notifier, format_hit
 from .rules import (
-    DDR5_WORDS,
+    UNKNOWN_PROBLEMS,
     Decision,
     cpu_check_problem,
+    cpu_variant_problem,
     decide,
     find_phrase,
     find_word,
@@ -32,6 +32,8 @@ from .rules import (
     min_price,
     original_limit,
     price_limit,
+    ram_from_text,
+    ram_kind,
     seller_problem,
     size_problem,
     title_cpu_problem,
@@ -339,6 +341,10 @@ class Pipeline:
             return self._skip(search, item, problem)
 
         full_text = f"{item.title}\n{item.description}"
+        if profile.cpu_check == "ddr5":
+            kind, word = ram_from_text(full_text)
+            if kind == "old":  # free: the listing itself names DDR4/DDR3
+                return self._skip(search, item, f"kein DDR5-RAM laut Text ({word.upper()})")
         if profile.require_any and not find_word(full_text, profile.require_any):
             return self._skip(search, item, "keines der Pflichtwörter in Titel/Beschreibung")
         ai_data: dict | None = None
@@ -387,8 +393,7 @@ class Pipeline:
                     ai_data = self._ai(profile, item, photos).data
                 except AIUnavailable as exc:
                     warnings.append(f"⚠️ Foto-Check fehlgeschlagen ({exc})")
-                if researched and cpu_check_problem(profile, ai_data) == CPU_UNKNOWN:
-                    ai_data["cpu"] = researched  # the photos showed no CPU: keep the research
+                self._keep_research(profile, ai_data, researched)  # photos showed nothing new
             decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
             if not decision.notify:
                 return self._skip(search, item, f"Foto-Check: {decision.reason}")
@@ -431,18 +436,17 @@ class Pipeline:
 
     def _research(
         self, profile: Profile, item: Item, ai_data: dict, text: str, warnings: list[str]
-    ) -> str:
-        """model_research: CPU unknown, DDR5 not named, but the exact device model is ->
-        look the model up on the web (cached per model). Sets ai_data["cpu"] and returns the
-        CPU used, or "" when nothing was researched or the result is not clear."""
+    ) -> dict:
+        """model_research: the listing does not settle the rule (CPU, or for ddr5 the RAM
+        type, unknown) but the exact device model is known -> look the model up on the web
+        (cached per model). Writes the settled fields into ai_data and returns them
+        ({} when nothing was researched or nothing is clear)."""
         model = " ".join(str(ai_data.get("geraet_modell") or "").split())
         if not (profile.model_research and profile.cpu_check and model):
-            return ""
-        if cpu_check_problem(profile, ai_data, text) != CPU_UNKNOWN:
-            return ""  # CPU (or DDR5) already in the listing: save the search
-        if profile.cpu_check == "ddr5" and find_phrase(text, DDR5_WORDS):
-            return ""
-        key = f"research:{model.lower()}"
+            return {}
+        if cpu_check_problem(profile, ai_data, text) not in UNKNOWN_PROBLEMS:
+            return {}  # the listing already decides: save the search
+        key = f"research2:{model.lower()}"
         cached = self.store.get(key)
         if cached:
             data = json.loads(cached)
@@ -451,14 +455,14 @@ class Pipeline:
                 self.store.stats(self.today).get("research", 0) >= self.cfg.ai.max_research_per_day
             ):
                 warnings.append(f"ℹ️ {model}: Recherche-Tageslimit erreicht")
-                return ""
+                return {}
             assert self.ai is not None
             try:
                 resp = self.ai.research(model)
             except (AIUnavailable, AIRetryLater) as exc:
                 self._credit_alert(exc)
                 log.info("Recherche %r fehlgeschlagen: %s", model, exc)
-                return ""
+                return {}
             finally:
                 self._count("research")
             self._count("tokens_in", resp.input_tokens)
@@ -466,22 +470,44 @@ class Pipeline:
             self._count("web_searches", resp.web_searches)
             data = resp.data
             self.store.set(key, json.dumps(data))
-        cpus = [c for c in data.get("cpus") or [] if c.strip()] if data.get("gefunden") else []
-        log.info("Recherche %r: %s", model, ", ".join(cpus) or "nichts gefunden")
-        if not cpus:
-            return ""
-        results = [cpu_check_problem(profile, {"cpu": c}) for c in cpus]
-        if all(r is None for r in results):
-            chosen = cpus[0]
-        elif all(r not in (None, CPU_UNKNOWN) for r in results):
-            chosen = cpus[0]  # every variant fails the rule: rules.py rejects it
-        else:
-            warnings.append(f"🌐 {model}: verschiedene CPUs möglich ({', '.join(cpus)})")
-            return ""  # mixed variants: the photos have to show which one it is
-        ai_data["cpu"] = chosen
-        source = f" – {data.get('quelle')}" if data.get("quelle") else ""
-        warnings.append(f"🌐 CPU recherchiert ({model}): {', '.join(cpus)}{source}")
-        return chosen
+        found = bool(data.get("gefunden"))
+        cpus = [c for c in data.get("cpus") or [] if c.strip()] if found else []
+        rams = [r for r in data.get("ram_typen") or [] if r.strip()] if found else []
+        log.info(
+            "Recherche %r: CPU %s · RAM %s", model, ", ".join(cpus) or "?", ", ".join(rams) or "?"
+        )
+        settled: dict = {}
+        if cpus:
+            results = [cpu_variant_problem(profile, c) for c in cpus]
+            # all variants alike: all good, or all failing the rule (then rules.py rejects)
+            if all(r is None for r in results) or all(
+                r not in (None, *UNKNOWN_PROBLEMS) for r in results
+            ):
+                settled["cpu"] = cpus[0]
+        if profile.cpu_check == "ddr5" and rams:
+            kinds = {ram_kind(r) for r in rams}
+            if kinds in ({"ddr5"}, {"old"}):
+                settled["ram_typ"] = rams[0]
+        if cpus or rams:
+            parts = [
+                f"CPU {', '.join(cpus)}" if cpus else "",
+                f"RAM {', '.join(rams)}" if rams else "",
+            ]
+            source = f" – {data['quelle']}" if data.get("quelle") else ""
+            warnings.append(f"🌐 Recherche {model}: {' · '.join(p for p in parts if p)}{source}")
+        self._keep_research(profile, ai_data, settled)
+        return settled
+
+    @staticmethod
+    def _keep_research(profile: Profile, ai_data: dict, settled: dict) -> None:
+        """Fill in researched fields where the AI itself found nothing."""
+        for key, value in settled.items():
+            own = ai_data.get(key) or ""
+            unknown = not own or own == "unbekannt"
+            if key == "cpu" and not unknown:
+                unknown = cpu_variant_problem(profile, own) in UNKNOWN_PROBLEMS
+            if unknown:
+                ai_data[key] = value
 
     def _credit_alert(self, exc: Exception) -> None:
         """Anthropic credit used up: tell the owner once a day (the bot is blind meanwhile)."""

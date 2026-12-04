@@ -63,7 +63,7 @@ PROFILE = Profile(
     cpu_check="ddr5",
     model_research=True,
     ai_check="Laptop",
-    max_prices={"Laptop mit DDR5-CPU": 400},
+    max_prices={"Laptop mit DDR5": 400},
 )
 
 
@@ -75,22 +75,41 @@ def test_title_check_is_free_and_careful():
     assert not title_cpu_problem(Profile(key="x"), "i5-8250U")
 
 
-def test_decide_ddr5_in_text_and_price():
+def test_decide_needs_ddr5_ram_not_just_cpu():
     s = Search(1, "S")
-    unknown = ai_answer(modell_key="Laptop mit DDR5-CPU", cpu="", cpu_kerne=0)
-    assert not decide(PROFILE, s, 300, unknown, final=True).notify
-    assert decide(PROFILE, s, 300, unknown, final=True, text="16 GB DDR5 RAM").notify
-    assert not decide(PROFILE, s, 300, unknown, final=True, text="kein DDR5, nur DDR4").notify
-    ok = {**unknown, "cpu": "Intel Core i5-1235U"}
-    assert decide(PROFILE, s, 400, ok, final=True).notify
-    assert not decide(PROFILE, s, 420, ok, final=True).notify
-    old = {**unknown, "cpu": "Intel Core i5-1135G7"}
+    base = ai_answer(modell_key="Laptop mit DDR5", cpu="", cpu_kerne=0, ram_typ="unbekannt")
+    cpu_ok = {**base, "cpu": "Intel Core i5-1235U"}
+    assert not decide(PROFILE, s, 300, cpu_ok, final=True).notify  # RAM unknown
+    assert decide(PROFILE, s, 300, cpu_ok, final=False).notify  # -> photos / research
+    assert not decide(PROFILE, s, 295, cpu_ok, final=True, text="8gb ram ddr4").notify
+    assert decide(PROFILE, s, 300, base, final=True, text="16 GB DDR5 RAM").notify
+    assert decide(PROFILE, s, 300, {**base, "ram_typ": "LPDDR5"}, final=True).notify
+    assert not decide(PROFILE, s, 300, {**base, "ram_typ": "DDR4"}, final=True).notify
+    assert not decide(PROFILE, s, 300, base, final=True, text="kein DDR5, nur DDR4").notify
+    assert decide(PROFILE, s, 400, cpu_ok, final=True, text="DDR5").notify
+    assert not decide(PROFILE, s, 420, cpu_ok, final=True, text="DDR5").notify
+    old = {**base, "cpu": "Intel Core i5-1135G7"}
     assert not decide(PROFILE, s, 200, old, final=True, text="DDR5").notify  # CPU wins
+
+
+def test_ram_from_text():
+    from flip_scout.rules import ram_from_text
+
+    assert ram_from_text("8gb ram ddr4 espansibile")[0] == "old"
+    assert ram_from_text("16 GB LPDDR5X")[0] == "ddr5"
+    assert ram_from_text("Riegel PC4-3200")[0] == "old"
+    assert ram_from_text("nur DDR4, kein DDR5")[0] == "old"
+    assert ram_from_text("kein DDR5, nur DDR4")[0] == "old"
+    assert ram_from_text("ohne RAM, 2x DDR5-Steckplatz")[0] == "ddr5"  # RAM removed: fine
+    assert ram_from_text("ohne DDR5")[0] is None
+    assert ram_from_text("DDR4, aufrüstbar auf DDR5")[0] is None  # both: the AI decides
+    assert ram_from_text("16 GB RAM")[0] is None
 
 
 def test_schema_asks_for_device_model():
     assert "geraet_modell" in build_schema(PROFILE)["properties"]
     assert "geraet_modell" in build_system(PROFILE)
+    assert "ram_typ" in build_schema(PROFILE)["properties"] and "PC5-" in build_system(PROFILE)
     assert "geraet_modell" not in build_schema(Profile(key="l", cpu_check="laptop"))["properties"]
 
 
@@ -112,50 +131,81 @@ def run(env, store, cfg, answer, research=None, description="", title="Laptop"):
     return hits, ai, notifier, pipe, sid
 
 
-def unknown_cpu(**kw):
-    return ai_answer(modell_key="Laptop mit DDR5-CPU", cpu="", cpu_kerne=0, **kw)
+def unknown(**kw):
+    fields = {"modell_key": "Laptop mit DDR5", "cpu": "", "cpu_kerne": 0, "ram_typ": "unbekannt"}
+    return ai_answer(**{**fields, **kw})
 
 
-def test_research_finds_ddr5_cpu(env, store, cfg):
-    research = {"gefunden": True, "cpus": ["Intel Core i5-1235U"], "quelle": "https://x"}
-    hits, ai, notifier, pipe, _ = run(
-        env, store, cfg, unknown_cpu(geraet_modell="HP 250 G9"), research
+def test_probook_with_ddr4_in_text_is_skipped_for_free(env, store, cfg):
+    hits, ai, *_ = run(
+        env,
+        store,
+        cfg,
+        unknown(cpu="Intel Core i5-1235U", geraet_modell="HP ProBook 440 G9"),
+        description="Intel Core I5 1235u\n8gb ram ddr4 espansibile fino a 32",
+        title="HP Probook 440 G9",
     )
-    assert hits == 1 and ai.researched == ["HP 250 G9"]
-    assert "🌐 CPU recherchiert (HP 250 G9): Intel Core i5-1235U" in notifier.hits[0]
+    assert hits == 0 and ai.calls == [] and ai.researched == []  # not even one AI call
+
+
+def test_research_finds_ddr4_model(env, store, cfg):
+    research = {"gefunden": True, "cpus": ["Intel Core i5-1235U"], "ram_typen": ["DDR4"]}
+    hits, ai, *_ = run(
+        env,
+        store,
+        cfg,
+        unknown(cpu="Intel Core i5-1235U", geraet_modell="HP ProBook 440 G9"),
+        research,
+    )
+    assert hits == 0 and ai.researched == ["HP ProBook 440 G9"]
+
+
+def test_research_finds_ddr5_model(env, store, cfg):
+    research = {
+        "gefunden": True,
+        "cpus": ["Intel Core i5-1335U"],
+        "ram_typen": ["DDR5"],
+        "quelle": "https://x",
+    }
+    hits, ai, notifier, pipe, _ = run(
+        env, store, cfg, unknown(geraet_modell="HP 240 G10"), research
+    )
+    assert hits == 1 and ai.researched == ["HP 240 G10"]
+    assert "🌐 Recherche HP 240 G10: CPU Intel Core i5-1335U · RAM DDR5" in notifier.hits[0]
+    assert "🧠 RAM-Typ: DDR5" in notifier.hits[0]
     assert store.stats(pipe.today)["web_searches"] == 1
 
 
 def test_research_result_is_cached(env, store, cfg):
-    research = {"gefunden": True, "cpus": ["Intel Core i5-1135G7"], "quelle": ""}
-    hits, ai, _, pipe, sid = run(env, store, cfg, unknown_cpu(geraet_modell="HP 250 G8"), research)
-    assert hits == 0 and ai.researched == ["HP 250 G8"]  # 11th gen: no DDR5
+    research = {"gefunden": True, "cpus": ["Intel Core i5-1135G7"], "ram_typen": ["DDR4"]}
+    hits, ai, _, pipe, sid = run(env, store, cfg, unknown(geraet_modell="HP 250 G8"), research)
+    assert hits == 0 and ai.researched == ["HP 250 G8"]
     pipe.vinted.results[""] = [make_item(2, price=300)]
     pipe.run_once()
     assert ai.researched == ["HP 250 G8"]  # second listing of the same model: no new search
 
 
-def test_no_research_when_ddr5_or_cpu_in_listing(env, store, cfg):
-    hits, ai, *_ = run(
-        env, store, cfg, unknown_cpu(geraet_modell="HP 250 G9"), description="16GB DDR5"
-    )
+def test_no_research_when_listing_says_ddr5(env, store, cfg):
+    hits, ai, *_ = run(env, store, cfg, unknown(geraet_modell="HP 250 G9"), description="16GB DDR5")
     assert hits == 1 and ai.researched == []
-    answer = ai_answer(
-        modell_key="Laptop mit DDR5-CPU", cpu="Intel Core i5-1235U", geraet_modell="HP 250 G9"
-    )
-    hits, ai, *_ = run(env, store, cfg, answer)
+    hits, ai, *_ = run(env, store, cfg, unknown(geraet_modell="X", ram_typ="LPDDR5"))
     assert hits == 1 and ai.researched == []
 
 
-def test_no_research_without_exact_model(env, store, cfg):
-    hits, ai, *_ = run(env, store, cfg, unknown_cpu(geraet_modell=""))
+def test_no_research_when_cpu_rules_it_out(env, store, cfg):
+    hits, ai, *_ = run(env, store, cfg, unknown(cpu="Intel Core i5-8250U", geraet_modell="HP"))
     assert hits == 0 and ai.researched == []
 
 
-def test_mixed_variants_leave_it_to_the_photos(env, store, cfg):
-    research = {"gefunden": True, "cpus": ["Intel Core i5-1235U", "Intel Core i5-1135G7"]}
-    hits, ai, *_ = run(env, store, cfg, unknown_cpu(geraet_modell="Dell X"), research)
-    assert hits == 0 and ai.researched == ["Dell X"]  # photos show no CPU either
+def test_no_research_without_exact_model(env, store, cfg):
+    hits, ai, *_ = run(env, store, cfg, unknown(geraet_modell=""))
+    assert hits == 0 and ai.researched == []
+
+
+def test_mixed_ram_variants_are_not_reported(env, store, cfg):
+    research = {"gefunden": True, "cpus": ["Intel Core i5-1235U"], "ram_typen": ["DDR4", "DDR5"]}
+    hits, ai, *_ = run(env, store, cfg, unknown(geraet_modell="Dell X"), research)
+    assert hits == 0 and ai.researched == ["Dell X"]  # photos show no RAM type either
 
 
 def test_credit_alert_once_a_day(env, store, cfg):
@@ -169,3 +219,25 @@ def test_credit_alert_once_a_day(env, store, cfg):
     vinted.results[""] = [make_item(1, price=50), make_item(2, price=50)]
     pipe.run_once()
     assert sum("Guthaben aufgebraucht" in t for t in notifier.texts) == 1
+
+
+def test_ram_removed_is_fine_if_the_laptop_takes_ddr5(env, store, cfg):
+    research = {"gefunden": True, "cpus": ["Intel Core i5-1335U"], "ram_typen": ["DDR5"]}
+    hits, ai, *_ = run(
+        env,
+        store,
+        cfg,
+        unknown(geraet_modell="HP 240 G10"),
+        research,
+        description="RAM wurde ausgebaut, SSD fehlt",
+    )
+    assert hits == 1 and ai.researched == ["HP 240 G10"]
+    hits, ai, *_ = run(env, store, cfg, unknown(), description="ohne RAM, 2x DDR5-Steckplatz")
+    assert hits == 1 and ai.researched == []  # the listing says DDR5: no research
+
+
+def test_profile_price_limit_300(repo_config):
+    from flip_scout.rules import price_limit
+
+    p = repo_config.profiles["laptop_ddr5"]
+    assert p.cpu_check == "ddr5" and price_limit(p, Search(1, "S")) == 300
