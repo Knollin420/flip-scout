@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from .config import Profile
 from .cpu import UNKNOWN as CPU_UNKNOWN
-from .cpu import cpu_problem, is_modern_cpu
+from .cpu import cpu_problem, ddr5_problem, is_modern_cpu
 from .store import Search
 
 NO_MODEL = "keins"
@@ -199,9 +199,38 @@ class Decision:
     warnings: list[str] = field(default_factory=list)
 
 
-def decide(profile: Profile, search: Search, price: float, ai: dict, final: bool) -> Decision:
+DDR5_WORDS = ["ddr5", "lpddr5", "lpddr5x", "ddr 5"]
+
+
+def cpu_check_problem(profile: Profile, ai: dict, text: str = "") -> str | None:
+    """CPU rule of a cpu_check profile: None = ok, CPU_UNKNOWN or the reason it is not.
+    ddr5: a CPU that clearly supports DDR5; if the CPU is unknown, DDR5 named in the
+    listing (not negated) is enough."""
+    cpu = ai.get("cpu", "")
+    if profile.cpu_check == "ddr5":
+        problem = ddr5_problem(cpu)
+        if problem == CPU_UNKNOWN and find_phrase(text, DDR5_WORDS):
+            return None
+        return problem
+    return cpu_problem(cpu, ai.get("cpu_kerne") or None, profile.cpu_check == "minipc")
+
+
+def title_cpu_problem(profile: Profile, title: str) -> str | None:
+    """Free check (ddr5 profiles): the title names a CPU that clearly has no DDR5."""
+    if profile.cpu_check != "ddr5":
+        return None
+    problem = ddr5_problem(title)
+    if problem in (None, CPU_UNKNOWN) or problem.startswith("CPU nicht in der"):
+        return None
+    return f"Titel: {problem}"
+
+
+def decide(
+    profile: Profile, search: Search, price: float, ai: dict, final: bool, text: str = ""
+) -> Decision:
     """final=False: after the text check (unclear -> look at photos).
-    final=True: after the photo check (unclear -> report, with questions)."""
+    final=True: after the photo check (unclear -> report, with questions).
+    text: title + description, for rules that read the listing itself (DDR5 named)."""
     passt = ai.get("passt", "unklar")
     if passt == "nein":
         return Decision(False, "KI: passt nicht")
@@ -220,9 +249,7 @@ def decide(profile: Profile, search: Search, price: float, ai: dict, final: bool
 
     if profile.cpu_check:
         # The AI only reads the CPU; whether it is good enough is decided by fixed rules.
-        problem = cpu_problem(
-            ai.get("cpu", ""), ai.get("cpu_kerne") or None, profile.cpu_check == "minipc"
-        )
+        problem = cpu_check_problem(profile, ai, text)
         if problem == CPU_UNKNOWN:
             if final:
                 return Decision(False, f"{CPU_UNKNOWN} ({ai.get('cpu') or '?'})")

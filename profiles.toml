@@ -416,6 +416,26 @@ cpu_other_key = "andere sparsame CPU"
 "Intel ab 11. Gen / Ryzen ab 5000" = 100
 "andere sparsame CPU" = 50
 
+[profile.laptop_ddr5]
+label = "Laptop mit DDR5-CPU"
+emoji = "⚡"
+cpu_check = "ddr5"            # cpu.py entscheidet: Prozessor unterstützt DDR5/LPDDR5
+model_research = true         # CPU nicht in der Anzeige, aber genaues Modell: KI sucht im Web
+exclude = ["für teile", "chromebook", "chrome book", "celeron n4", "celeron n3", "celeron n5",
+           "pentium n", "atom", "core 2", "core2"]
+exclude_desc = ["ich suche", "nur tausch", "chromebook", "chrome os", "chromeos"]
+ai_check = """Ein funktionsfähiger Laptop/Notebook (alle Marken, Windows, Linux oder macOS), KEIN
+Chromebook und kein Tablet ohne Tastatur. Fehlendes Ladegerät, fehlende SSD oder fehlender RAM
+sind okay. Kein Einzelteil (nur Display, nur Mainboard), keine Suchanzeige. modell_key: der erste
+Schlüssel, wenn es ein solcher Laptop ist (den Prozessor prüft das Programm selbst), sonst
+'keins'."""
+ok_defects = ["Gebrauchsspuren, Kratzer, kleine Gehäuseschäden", "schwacher Akku", "fehlendes Ladegerät, fehlende SSD oder fehlender RAM"]
+no_go = ["startet nicht / kein Lebenszeichen", "Mainboard-/Platinendefekt oder Wasserschaden", "ausdrücklich ungetestet oder nur für Teile", "BIOS- oder Konto-Sperre (BIOS-Passwort, iCloud, Windows-Konto nicht entfernbar)"]
+check_icloud = false
+
+[profile.laptop_ddr5.max_prices]
+"Laptop mit DDR5-CPU" = 400
+
 [profile.ryzen]
 label = "Ryzen-CPU"
 emoji = "🔲"

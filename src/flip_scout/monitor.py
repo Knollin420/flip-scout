@@ -17,7 +17,7 @@ def cost_usd(cfg: Config, stats: dict[str, float]) -> float:
     return (
         stats.get("tokens_in", 0) * cfg.ai.price_input_per_mtok
         + stats.get("tokens_out", 0) * cfg.ai.price_output_per_mtok
-    ) / 1_000_000
+    ) / 1_000_000 + stats.get("web_searches", 0) * cfg.ai.price_per_web_search
 
 
 def status_text(cfg: Config, store: Store, now: float | None = None) -> str:
@@ -51,6 +51,11 @@ def status_text(cfg: Config, store: Store, now: float | None = None) -> str:
             f"Neue Anzeigen geprüft: {st.get('checked', 0):.0f}",
             ai_line,
             f"Treffer: {st.get('hits', 0):.0f}",
+            *(
+                [f"Modell-Recherchen: {st.get('research', 0):.0f} / {cfg.ai.max_research_per_day}"]
+                if st.get("research")
+                else []
+            ),
             f"KI-Kosten: ca. ${cost_usd(cfg, st):.3f}",
             "",
             f"Gestern: {sy.get('checked', 0):.0f} geprüft · {sy.get('ai_calls', 0):.0f} KI · "

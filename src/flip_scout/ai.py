@@ -33,6 +33,7 @@ class AIResponse:
     data: dict
     input_tokens: int
     output_tokens: int
+    web_searches: int = 0
 
 
 def build_schema(profile: Profile) -> dict:
@@ -54,6 +55,8 @@ def build_schema(profile: Profile) -> dict:
     if profile.cpu_check:
         props["cpu"] = {"type": "string"}
         props["cpu_kerne"] = {"type": "integer"}
+    if profile.cpu_check and profile.model_research:
+        props["geraet_modell"] = {"type": "string"}
     if profile.min_units:
         props["stueckzahl"] = {"type": "integer"}
     return {
@@ -132,6 +135,14 @@ def build_system(profile: Profile) -> str:
             "Ob der Prozessor reicht, entscheidest NICHT du: Setze passt nicht wegen der CPU auf "
             "'nein'. Ist die CPU aus dem Text nicht bestimmbar, setze passt = 'unklar'.",
         ]
+        if profile.model_research:
+            parts += [
+                "geraet_modell: die genaue Modellbezeichnung des Geräts, wie sie in Text oder "
+                "auf den Fotos steht, mit Serie, Generation oder Typnummer (z.B. 'Lenovo "
+                "ThinkPad E14 Gen 4', 'HP 255 G9', 'ASUS Vivobook 15 X1504ZA', 'Dell Latitude "
+                "5430'). '' wenn nur Marke oder grobe Serie bekannt ist ('HP Laptop', 'Lenovo "
+                "IdeaPad'). Nichts erfinden.",
+            ]
     if profile.min_units:
         parts += [
             "",
@@ -171,6 +182,30 @@ def build_listing_text(item: Item) -> str:
         f"{item.condition or '-'}\n"
         f"Beschreibung:\n{desc}"
     )
+
+
+RESEARCH_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "gefunden": {"type": "boolean"},
+        "cpus": {"type": "array", "items": {"type": "string"}},
+        "quelle": {"type": "string"},
+    },
+    "required": ["gefunden", "cpus", "quelle"],
+    "additionalProperties": False,
+}
+
+RESEARCH_SYSTEM = (
+    "Du recherchierst technische Daten eines Geräts im Internet. Suche nach dem genauen "
+    "Modell (Herstellerseite, Datenblatt, Notebookcheck, Händlerseiten) und gib zurück, mit "
+    "welchem Prozessor bzw. welchen Prozessoren es verkauft wurde. Antworte nur mit JSON:\n"
+    "- gefunden: true, wenn du das Modell sicher gefunden hast.\n"
+    "- cpus: alle Prozessoren, die es in diesem Modell gab, mit genauer Modellnummer (z.B. "
+    "'Intel Core i5-1235U', 'AMD Ryzen 5 7530U'). Gibt es mehrere Ausstattungsvarianten, alle "
+    "auflisten. Leer, wenn nicht gefunden.\n"
+    "- quelle: die URL, aus der die Angabe stammt ('' wenn keine).\n"
+    "Höchstens 2 Suchen. Nichts erfinden: lieber gefunden = false."
+)
 
 
 class AIChecker:
@@ -225,15 +260,54 @@ class AIChecker:
         except anthropic.APIStatusError as exc:
             raise AIUnavailable(f"HTTP {exc.status_code}: {exc.message}") from exc
 
-        if resp.stop_reason == "refusal":
-            raise AIUnavailable("KI hat die Anfrage abgelehnt")
-        if resp.stop_reason == "max_tokens":
-            raise AIUnavailable("KI-Antwort abgeschnitten")
-        text = next((b.text for b in resp.content if b.type == "text"), "")
+        return _parse(resp)
+
+    def research(self, model: str, hint: str = "") -> AIResponse:
+        """Looks the device model up on the web: which CPU(s) it was sold with.
+        data: {gefunden, cpus, quelle}; web_searches = number of searches made."""
+        import anthropic
+
+        task = f"Gerät: {model}"
+        if hint:
+            task += f"\nZusatz aus der Anzeige: {hint}"
         try:
-            data = json.loads(text)
-        except ValueError as exc:
-            raise AIUnavailable("Ungültiges JSON") from exc
-        return AIResponse(
-            data=data, input_tokens=resp.usage.input_tokens, output_tokens=resp.usage.output_tokens
-        )
+            resp = self.client.messages.create(
+                model=self.model,
+                max_tokens=2000,
+                thinking={"type": "disabled"},
+                system=RESEARCH_SYSTEM,
+                messages=[{"role": "user", "content": task}],
+                tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 2}],
+                output_config={"format": {"type": "json_schema", "schema": RESEARCH_SCHEMA}},
+            )
+        except (
+            anthropic.RateLimitError,
+            anthropic.InternalServerError,
+            anthropic.APIConnectionError,
+        ) as exc:
+            raise AIRetryLater(str(exc)) from exc
+        except anthropic.APIStatusError as exc:
+            raise AIUnavailable(f"HTTP {exc.status_code}: {exc.message}") from exc
+        if resp.stop_reason == "pause_turn":
+            raise AIUnavailable("Recherche nicht abgeschlossen")
+        return _parse(resp)
+
+
+def _parse(resp) -> AIResponse:
+    if resp.stop_reason == "refusal":
+        raise AIUnavailable("KI hat die Anfrage abgelehnt")
+    if resp.stop_reason == "max_tokens":
+        raise AIUnavailable("KI-Antwort abgeschnitten")
+    texts = [b.text for b in resp.content if b.type == "text"]
+    try:
+        data = json.loads(texts[-1] if texts else "")
+    except ValueError as exc:
+        raise AIUnavailable("Ungültiges JSON") from exc
+    usage = resp.usage
+    server = getattr(usage, "server_tool_use", None)
+    return AIResponse(
+        data=data,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        web_searches=int(getattr(server, "web_search_requests", 0) or 0),
+    )

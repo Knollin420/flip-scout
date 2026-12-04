@@ -82,6 +82,15 @@ class FakeAI:
         data = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         return AIResponse(data=dict(data), input_tokens=1000, output_tokens=200)
 
+    research_answer: dict = {"gefunden": False, "cpus": [], "quelle": ""}
+    researched: list[str] = []
+
+    def research(self, model, hint=""):
+        if self.raise_exc:
+            raise self.raise_exc
+        self.researched = [*self.researched, model]
+        return AIResponse(dict(self.research_answer), 500, 100, web_searches=1)
+
 
 class FakeNotifier:
     def __init__(self):

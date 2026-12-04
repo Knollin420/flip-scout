@@ -99,6 +99,8 @@ class AISettings:
     model: str = "claude-haiku-5-5"
     max_images: int = 3
     max_checks_per_day: int = 3000
+    max_research_per_day: int = 40  # web research of device models (cost brake)
+    price_per_web_search: float = 0.01  # USD, only for /status
     price_input_per_mtok: float = 0.10
     price_output_per_mtok: float = 0.50
 
@@ -147,6 +149,9 @@ class Profile:
     cheapest_max_checks: int = 40
     # "Günstigste finden": result pages (96 listings each) per search term
     cheapest_pages: int = 1
+    # cpu_check profiles: if the CPU is not in the listing but the exact device model is,
+    # the AI looks the model up on the web (Claude web search, ~1 cent per search)
+    model_research: bool = False
 
     def __post_init__(self) -> None:
         if not self.label:

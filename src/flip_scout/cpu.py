@@ -158,3 +158,92 @@ def _intel_core_problem(tier: int, gen: int, cores: int | None, cpu: str) -> str
     if gen < 8:
         return f"CPU zu alt (vor 8. Generation): {cpu}"
     return None
+
+
+# --- DDR5 support (profile cpu_check = "ddr5") --------------------------------
+#
+# Supports DDR5 or LPDDR5(X):
+# - Intel Core from the 12th generation, Core 3/5/7 and Core Ultra, Intel N50-N355
+#   (Alder Lake-N), Celeron/Pentium 7xxx/8xxx (Alder Lake)
+# - AMD Ryzen 6000, 7000 except 7x30 (7330U/7530U/7730U are DDR4 only), 8000, 9000,
+#   Ryzen 200 series and Ryzen AI; Athlon Silver/Gold 7120U (Mendocino)
+# - Apple M2 and later (LPDDR5), Snapdragon X
+# Not: Intel Core up to the 11th gen, Ryzen up to 5000, Apple M1 (LPDDR4X), older Celeron/
+# Pentium/Atom, MediaTek and other ARM chips.
+
+_DDR5_NEVER = (
+    "mediatek",
+    "kompanio",
+    "exynos",
+    "rockchip",
+    "allwinner",
+    "atom",
+    "core 2",
+    "core2",
+    "amd a4",
+    "amd a6",
+    "amd a8",
+    "amd a9",
+    "amd a10",
+    "amd a12",
+    "amd e1",
+    "amd e2",
+)
+
+
+def ddr5_problem(cpu: str) -> str | None:
+    """None = the CPU supports DDR5/LPDDR5; UNKNOWN = not identifiable; else the reason."""
+    c = " ".join((cpu or "").lower().replace("®", "").replace("™", "").replace("(r)", "").split())
+    if not c or c in {"unbekannt", "unklar", "?", "-"}:
+        return UNKNOWN
+    no = f"kein DDR5: {cpu}"
+    if re.search(r"snapdragon\s*x\b|\bx\s*(?:elite|plus)\b", c):
+        return None
+    if any(word in c for word in _DDR5_NEVER) or "snapdragon" in c or "qualcomm" in c:
+        return no
+
+    m = re.search(r"\b(?:apple\s*)?m([1-9])\b", c)
+    if m and ("apple" in c or "macbook" in c or re.match(r"^m[1-9]\b", c)):
+        return None if int(m.group(1)) >= 2 else f"kein DDR5 (Apple M1 hat LPDDR4X): {cpu}"
+
+    m = re.search(r"(?:^|[\s-])n(\d{2,4})\b", c)
+    if m and ("intel" in c or "i3" in c or "celeron" in c or "pentium" in c or c.startswith("n")):
+        return None if len(m.group(1)) <= 3 else no  # N100/N305 yes, N4020/N5100 no
+
+    if "celeron" in c or "pentium" in c:
+        m = re.search(r"\b([78])\d{3}[a-z]?\b", c)
+        return None if m else no
+
+    if re.search(r"core\s*(?:ultra\s*)?[3579]\s*\d{3}", c) and not re.search(r"\bi[3579]\b", c):
+        return None
+
+    m = re.search(r"\bi[3579](?:\s*-\s*|\s+)?(\d{4,5})[a-z]{0,2}\d?\b", c)
+    if m:
+        number = m.group(1)
+        gen = int(number[:2]) if len(number) == 5 or number[0] == "1" else int(number[0])
+        return None if gen >= 12 else f"kein DDR5 (Intel vor 12. Gen.): {cpu}"
+    if re.search(r"\bi[3579]\b", c):
+        gen = _gen_from_words(c)
+        if gen is None:
+            return UNKNOWN
+        return None if gen >= 12 else f"kein DDR5 (Intel vor 12. Gen.): {cpu}"
+
+    if re.search(r"ryzen\s*ai\b", c):
+        return None
+    m = re.search(r"ryzen\s*[3579]\s*(?:pro\s*)?(\d{4})", c)
+    if m:
+        number = m.group(1)
+        gen = int(number[0])
+        if gen >= 8 or gen == 6:
+            return None
+        if gen == 7:
+            # 7330U/7530U/7730U (Barcelo-R) are DDR4 only; 7x35/7x40/7x45/7x20 have DDR5
+            return f"kein DDR5 (Ryzen 7x30 nur DDR4): {cpu}" if number[2:] == "30" else None
+        return f"kein DDR5 (Ryzen bis 5000er): {cpu}"
+    if re.search(r"ryzen\s*[3579]\s*(?:pro\s*)?\d{3}\b", c):
+        return None  # Ryzen 5 220 / Ryzen 7 260 (2025)
+    if "athlon" in c:
+        return None if re.search(r"\b7120", c) else no
+    if re.search(r"\b(intel|core|amd|ryzen|apple)\b", c):
+        return UNKNOWN  # family known, exact model not
+    return f"CPU nicht in der DDR5-Liste: {cpu}"

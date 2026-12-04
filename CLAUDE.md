@@ -106,6 +106,24 @@ Code, Commits und README auf Englisch.
   ab 3 Stück (`min_units = 3`, KI zählt `stueckzahl`; `min_units_in_title`: Titel muss Anzahl
   oder Set/Lot/Pack nennen). Steckertyp muss in Österreich passen.
 
+## Pausierte Vinted-Suchen (Besitzer-Entscheidung 04.12.2026)
+
+- Auf Vinted pausiert: iPhone, Google Pixel, Nothing Phone (3), MacBook ab 2020, Nintendo
+  Switch, RAM. Die willhaben-Suchen dazu laufen weiter. Nicht ohne Rückfrage fortsetzen.
+
+## Laptop mit DDR5-CPU (seit 04.12.2026)
+
+- Profil `laptop_ddr5` (bis 400 €, Vinted Laptops 3580 + willhaben Notebooks): `cpu_check =
+  "ddr5"`, `cpu.ddr5_problem` entscheidet (Intel ab 12. Gen/Core Ultra/N100, Ryzen 6000/7x35+/
+  8000+, nicht 7x30; Apple ab M2). Steht DDR5 im Text (nicht verneint) und die CPU ist
+  unbekannt: reicht.
+- `model_research`: Nur wenn CPU UND DDR5 nicht in der Anzeige stehen, aber `geraet_modell`
+  bekannt ist, sucht die KI das Modell im Web (`AIChecker.research`, web_search_20250305,
+  max. 2 Suchen, ca. 1,2 Cent). Ergebnis pro Modell in `kv` gecacht (`research:<modell>`),
+  Tageslimit `ai.max_research_per_day`. Mehrere CPU-Varianten mit/ohne DDR5: Fotos entscheiden.
+- Guthaben-Warnung: Bei „credit balance too low“ schickt der Bot einmal pro Tag eine
+  Telegram-Nachricht (30.11.–04.12.2026 war das Guthaben leer, der Bot war 4 Tage blind).
+
 ## Architektur-Prinzipien (nicht ohne Rückfrage ändern)
 
 - Die KI (Claude Haiku 5.5, Thinking aus, Structured Outputs) liefert nur JSON. Ob eine

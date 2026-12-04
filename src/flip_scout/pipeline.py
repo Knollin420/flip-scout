@@ -10,6 +10,7 @@ Stages per new listing (cheap first, AI only when needed):
 
 from __future__ import annotations
 
+import json
 import logging
 import random
 import time
@@ -17,9 +18,12 @@ from dataclasses import dataclass, field, replace
 
 from .ai import AIChecker, AIResponse, AIRetryLater, AIUnavailable
 from .config import Config, Profile
+from .cpu import UNKNOWN as CPU_UNKNOWN
 from .notify import Notifier, format_hit
 from .rules import (
+    DDR5_WORDS,
     Decision,
+    cpu_check_problem,
     decide,
     find_phrase,
     find_word,
@@ -30,6 +34,7 @@ from .rules import (
     price_limit,
     seller_problem,
     size_problem,
+    title_cpu_problem,
     title_problem,
     units_problem,
 )
@@ -312,6 +317,7 @@ class Pipeline:
             title_problem(profile, item.title, item.price)
             or size_problem(profile, item.size)
             or units_problem(profile, item.title)
+            or title_cpu_problem(profile, item.title)
         )
         if problem:
             return self._skip(search, item, problem)
@@ -352,12 +358,19 @@ class Pipeline:
                 text_check = self._ai(profile, item, [])
             except AIUnavailable as exc:
                 return self._skip(search, item, f"KI-Fehler: {exc}")
-            decision = decide(profile, search, item.price, text_check.data, final=False)
+            decision = decide(
+                profile, search, item.price, text_check.data, final=False, text=full_text
+            )
             if not decision.notify:
                 return self._skip(search, item, f"Text-Check: {decision.reason}")
             ai_data = text_check.data
+            researched = self._research(profile, item, ai_data, full_text, warnings)
+            if researched:
+                decision = decide(profile, search, item.price, ai_data, final=False, text=full_text)
+                if not decision.notify:
+                    return self._skip(search, item, f"Recherche: {decision.reason}")
             if not profile.photo_check:
-                decision = decide(profile, search, item.price, ai_data, final=True)
+                decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
                 if not decision.notify:
                     return self._skip(search, item, f"Text-Check: {decision.reason}")
                 return self._deliver(
@@ -374,7 +387,9 @@ class Pipeline:
                     ai_data = self._ai(profile, item, photos).data
                 except AIUnavailable as exc:
                     warnings.append(f"⚠️ Foto-Check fehlgeschlagen ({exc})")
-            decision = decide(profile, search, item.price, ai_data, final=True)
+                if researched and cpu_check_problem(profile, ai_data) == CPU_UNKNOWN:
+                    ai_data["cpu"] = researched  # the photos showed no CPU: keep the research
+            decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
             if not decision.notify:
                 return self._skip(search, item, f"Foto-Check: {decision.reason}")
             sure = decision.reason == "passt"
@@ -405,11 +420,81 @@ class Pipeline:
             resp = self.ai.check(profile, item, photos)
         except AIRetryLater as exc:
             raise RetryItem(f"KI vorübergehend nicht erreichbar: {exc}") from exc
+        except AIUnavailable as exc:
+            self._credit_alert(exc)
+            raise
         finally:
             self._count("ai_calls")
         self._count("tokens_in", resp.input_tokens)
         self._count("tokens_out", resp.output_tokens)
         return resp
+
+    def _research(
+        self, profile: Profile, item: Item, ai_data: dict, text: str, warnings: list[str]
+    ) -> str:
+        """model_research: CPU unknown, DDR5 not named, but the exact device model is ->
+        look the model up on the web (cached per model). Sets ai_data["cpu"] and returns the
+        CPU used, or "" when nothing was researched or the result is not clear."""
+        model = " ".join(str(ai_data.get("geraet_modell") or "").split())
+        if not (profile.model_research and profile.cpu_check and model):
+            return ""
+        if cpu_check_problem(profile, ai_data, text) != CPU_UNKNOWN:
+            return ""  # CPU (or DDR5) already in the listing: save the search
+        if profile.cpu_check == "ddr5" and find_phrase(text, DDR5_WORDS):
+            return ""
+        key = f"research:{model.lower()}"
+        cached = self.store.get(key)
+        if cached:
+            data = json.loads(cached)
+        else:
+            if not self.ai_budget_left() or (
+                self.store.stats(self.today).get("research", 0) >= self.cfg.ai.max_research_per_day
+            ):
+                warnings.append(f"ℹ️ {model}: Recherche-Tageslimit erreicht")
+                return ""
+            assert self.ai is not None
+            try:
+                resp = self.ai.research(model)
+            except (AIUnavailable, AIRetryLater) as exc:
+                self._credit_alert(exc)
+                log.info("Recherche %r fehlgeschlagen: %s", model, exc)
+                return ""
+            finally:
+                self._count("research")
+            self._count("tokens_in", resp.input_tokens)
+            self._count("tokens_out", resp.output_tokens)
+            self._count("web_searches", resp.web_searches)
+            data = resp.data
+            self.store.set(key, json.dumps(data))
+        cpus = [c for c in data.get("cpus") or [] if c.strip()] if data.get("gefunden") else []
+        log.info("Recherche %r: %s", model, ", ".join(cpus) or "nichts gefunden")
+        if not cpus:
+            return ""
+        results = [cpu_check_problem(profile, {"cpu": c}) for c in cpus]
+        if all(r is None for r in results):
+            chosen = cpus[0]
+        elif all(r not in (None, CPU_UNKNOWN) for r in results):
+            chosen = cpus[0]  # every variant fails the rule: rules.py rejects it
+        else:
+            warnings.append(f"🌐 {model}: verschiedene CPUs möglich ({', '.join(cpus)})")
+            return ""  # mixed variants: the photos have to show which one it is
+        ai_data["cpu"] = chosen
+        source = f" – {data.get('quelle')}" if data.get("quelle") else ""
+        warnings.append(f"🌐 CPU recherchiert ({model}): {', '.join(cpus)}{source}")
+        return chosen
+
+    def _credit_alert(self, exc: Exception) -> None:
+        """Anthropic credit used up: tell the owner once a day (the bot is blind meanwhile)."""
+        if "credit balance" not in str(exc).lower():
+            return
+        if self.store.get("credit_alert_day") == self.today:
+            return
+        self.store.set("credit_alert_day", self.today)
+        log.warning("Anthropic-Guthaben aufgebraucht")
+        self.notifier.send_text(
+            "💳 Anthropic-Guthaben aufgebraucht – die KI-Prüfung ist aus, es kommen keine "
+            "Treffer mehr.\nBitte auf console.anthropic.com → Billing aufladen."
+        )
 
     def _briefing(self, profile: Profile, item: Item, warnings: list[str]) -> dict | None:
         if not self.ai_budget_left():
