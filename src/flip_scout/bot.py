@@ -28,7 +28,7 @@ HELP = (
     "/status – Zahlen von heute\n"
     "/nachrichten – automatische willhaben-Nachrichten (an/aus)\n"
     "💰 /menu → Suche → „Günstigste finden“: die 3 billigsten passenden Angebote, "
-    "die gerade online sind (geht auch bei pausierten Suchen)\n\n"
+    "die gerade online sind (Vinted und willhaben, auch bei pausierten Suchen)\n\n"
     "Ich melde nur Anzeigen, die NACH dem Anlegen einer Suche neu hochgeladen werden."
 )
 
@@ -376,7 +376,7 @@ class TelegramBot:
         extra = []
         if p.max_prices:
             extra.append(_btn("📋 Preisliste", f"pl:{i}"))
-        if s.source == "vinted" and self.jobs is not None:
+        if self.jobs is not None:
             extra.append(_btn("💰 Günstigste finden", f"ch:{i}"))
         if extra:
             buttons.insert(1, extra)

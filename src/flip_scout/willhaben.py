@@ -287,16 +287,47 @@ class WillhabenClient:
         self.timeout = timeout
         self._cache: dict[str, tuple[float, list]] = {}
 
-    def search_url(self, params: dict) -> str:
+    SORT_NEWEST = 1
+    SORT_PRICE_ASC = 3
+    PAGE_ROWS = 100
+
+    def search_url(self, params: dict, sort: int = 1, page: int = 1) -> str:
         path = str(params.get("path", "")).strip("/")
         if not path:
             raise WillhabenError("willhaben-Suche ohne Kategorie (params.path)")
         rows = int(params.get("rows") or self.rows)
         return (
             f"{BASE}/iad/kaufen-und-verkaufen/marktplatz/{path}"
-            f"?areaId={self.area_id}&sort=1&rows={rows}"
+            f"?areaId={self.area_id}&sort={sort}&rows={rows}"
             + ("&ISPRIVATE=1" if self.private_only else "")
+            + (f"&page={page}" if page > 1 else "")
         )
+
+    def search_by_price(self, term, params, max_pages=40, price_to=None, sleep=None) -> list:
+        """'Günstigste finden': the category sorted by price (cheapest first), page by page
+        (sorting and paging are allowed for marketplace categories; no search words or
+        price filters in the URL). Stops at the last page or once the prices are above
+        price_to. The search term filters locally like in search()."""
+        from dataclasses import replace
+
+        words = " ".join((term or "").lower().split())
+        found = []
+        for page in range(1, max_pages + 1):
+            if page > 1 and sleep:
+                sleep()
+            items = self._category(
+                {**params, "rows": self.PAGE_ROWS}, sort=self.SORT_PRICE_ASC, page=page
+            )
+            found += [
+                replace(i, photo_cache={})
+                for i in items
+                if not words or words in " ".join(f"{i.title} {i.description}".lower().split())
+            ]
+            if len(items) < self.PAGE_ROWS:
+                break  # last page
+            if price_to is not None and items[-1].price > price_to:
+                break  # sorted by price: the rest is more expensive
+        return found
 
     def search(self, term, params, price_from=None, price_to=None, per_page=None):
         """Newest private listings of the category. A search term is NOT sent to willhaben
@@ -312,10 +343,10 @@ class WillhabenClient:
         ]
         return items
 
-    def _category(self, params) -> list:
+    def _category(self, params, sort: int = 1, page: int = 1) -> list:
         import time
 
-        url = self.search_url(params)
+        url = self.search_url(params, sort=sort, page=page)
         cached = self._cache.get(url)
         if cached and time.time() - cached[0] < self.CACHE_SECONDS:
             return cached[1]  # same category, same run: no second request

@@ -48,6 +48,7 @@ class Settings:
     willhaben_area_id: int = 900
     willhaben_interval_minutes: float = 3.0
     willhaben_rows: int = 30
+    willhaben_cheapest_pages: int = 40  # "Günstigste finden": up to 40 × 100 listings
     willhaben_private_only: bool = True
     # Price limits on willhaben are multiplied by this (1.2 = up to 20 % above the limit;
     # above the real limit the automatic message proposes the real limit as price).

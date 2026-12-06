@@ -39,11 +39,81 @@ def test_cheapest_stops_at_ai_limit(env, store):
     assert "kein passendes Angebot" in notifier.texts[-1]
 
 
-def test_cheapest_not_for_willhaben(env, store):
-    pipe, _, _, notifier, _ = setup(env, store, [ai_answer()])
-    wid = store.add_search("wh", "iphone", [""], source="willhaben")
-    pipe.report_cheapest(wid)
-    assert "nur bei Vinted" in notifier.texts[0]
+def test_cheapest_on_willhaben_with_price_factor(env, store, cfg):
+    from flip_scout.config import Settings
+
+    cfg.settings.willhaben_price_factor = 1.2
+    pipe, _, ai, notifier, _ = setup(env, store, [ai_answer(modell_key="iPhone 12")])
+
+    class WH:
+        calls = []
+
+        def search_by_price(self, term, params, max_pages, price_to, sleep):
+            WH.calls.append((term, params, max_pages, price_to))
+            items = [make_item(n, price=p, age_min=9000) for n, p in ((1, 40), (2, 100), (3, 105))]
+            for i in items:
+                i.source, i.private = "willhaben", True
+            return items
+
+        def load_details(self, item):
+            pass
+
+        def download_photo(self, url):
+            return None
+
+    pipe.willhaben = WH()
+    wid = store.add_search("wh", "iphone", [""], params={"path": "x"}, source="willhaben")
+    result = pipe.report_cheapest(wid)
+    assert WH.calls == [("", {"path": "x"}, Settings().willhaben_cheapest_pages, 216)]  # 180 × 1.2
+    assert [i.id for i, _ in result.hits] == [1, 2, 3]  # 105 <= 90 € × 1.2
+    assert "Über deinem Limit von 90 €" in notifier.hits[2]
+    assert notifier.hits[0].startswith("💰 Platz 1")
+
+
+def test_willhaben_pages_by_price_and_stops_above_the_limit():
+    import json
+
+    from flip_scout.willhaben import WillhabenClient
+
+    def page(prices):
+        ads = [
+            {
+                "id": str(p * 1000 + n),
+                "attributes": {
+                    "attribute": [
+                        {"name": "ADID", "values": [str(p * 1000 + n)]},
+                        {"name": "HEADING", "values": [f"OLED Monitor {n}"]},
+                        {"name": "PRICE", "values": [str(p)]},
+                    ]
+                },
+            }
+            for n, p in enumerate(prices)
+        ]
+        data = {
+            "props": {"pageProps": {"searchResult": {"advertSummaryList": {"advertSummary": ads}}}}
+        }
+        return f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(data)}</script>'
+
+    pages = {1: page([10] * 100), 2: page([150] * 100), 3: page([300] * 100), 4: page([400] * 5)}
+    urls = []
+
+    class Resp:
+        status_code = 200
+
+        def __init__(self, text):
+            self.text = text
+
+    class Session:
+        def get(self, url, timeout=None):
+            urls.append(url)
+            n = int(url.split("page=")[1]) if "page=" in url else 1
+            return Resp(pages[n])
+
+    c = WillhabenClient(session=Session())
+    found = c.search_by_price("oled", {"path": "m-5849"}, max_pages=40, price_to=200)
+    assert len(urls) == 3  # page 3 already costs more than 200 €: no page 4
+    assert "sort=3" in urls[0] and "rows=100" in urls[0] and "page=" not in urls[0]
+    assert urls[1].endswith("&page=2") and len(found) == 300
 
 
 def test_normal_runs_still_report_after_a_scan(env, store):
@@ -142,3 +212,16 @@ def test_cheapest_reads_several_pages(env, store, cfg):
     vinted.results["a"] = [make_item(n, price=10) for n in range(96)]
     pipe.find_cheapest(sid, max_ai=1)
     assert len(vinted.calls) == 3 + 1  # term a: 3 full pages, term b: 1 (empty) page
+
+
+def test_required_words_filter_the_list_for_free(env, store, cfg):
+    cfg.profiles["iphone"].require_any = ["oled"]
+    pipe, vinted, _, _, sid = setup(env, store, [ai_answer(modell_key="iPhone 12")])
+    lcd = make_item(1, price=20, description="IPS Monitor")
+    oled = make_item(2, price=50, description="OLED Monitor")
+    unknown = make_item(3, price=60)  # no short text (Vinted): keep, checked on its page
+    vinted.results["a"] = [lcd, oled, unknown]
+    vinted.descriptions[3] = "OLED"
+    result = pipe.find_cheapest(sid)
+    assert result.listings == 3 and result.checked == 2
+    assert [i.id for i, _ in result.hits] == [2, 3]

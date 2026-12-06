@@ -113,7 +113,11 @@ Code, Commits und README auf Englisch.
 
 ## Einmal-Suche „Günstigste finden“ (seit 29.11.2026)
 
-- `/menu` → Vinted-Suche → 💰: alle aktuellen Anzeigen nach Preis (`order=price_low_to_high`),
+- willhaben (seit 06.12.2026): Kategorie nach Preis aufsteigend (`sort=3`, 100 pro Seite,
+  `&page=N`; Blättern/Sortieren ist laut robots.txt für Marktplatz-Kategorien erlaubt),
+  bis `willhaben_cheapest_pages` Seiten oder bis die Preise über dem Limit (× 1,2) liegen;
+  Suchwort filtert lokal. Schickt keine Nachrichten an Verkäufer.
+- `/menu` → Suche → 💰: alle aktuellen Anzeigen nach Preis (`order=price_low_to_high`),
   gleiche Prüfstufen wie bei neuen Anzeigen, meldet die 3 günstigsten passenden
   (`Pipeline.report_cheapest`). Läuft im Haupt-Thread über eine Queue (`wait_for_jobs`), nie
   parallel zu den normalen Suchen. Merkt nichts als gesehen. Limits pro Profil
@@ -122,6 +126,13 @@ Code, Commits und README auf Englisch.
   `smart_plug`) ist absichtlich pausiert und nur für die Einmal-Suche da. Besitzer will ein Set
   ab 3 Stück (`min_units = 3`, KI zählt `stueckzahl`; `min_units_in_title`: Titel muss Anzahl
   oder Set/Lot/Pack nennen). Steckertyp muss in Österreich passen.
+
+## OLED-Monitor (seit 06.12.2026)
+
+- Nur willhaben (Besitzer): Kategorie Monitore `computer-tablets/monitore-lautsprecher/monitore-5849`
+  (Achtung: willhaben richtet sich nur nach der Nummer; 5832 sind Laptoptaschen). Profil
+  `oled_monitor`, bis 200 € (× 1,2 auf willhaben), „OLED“ muss im Text stehen (kostenlos vor
+  der KI), funktionsfähig; Einbrennen wird als Defekt gemeldet, ist aber kein Ausschluss.
 
 ## Unklare CPU/RAM-Typen (seit 04.12.2026)
 

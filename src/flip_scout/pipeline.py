@@ -297,7 +297,8 @@ class Pipeline:
 
         # 1. free filters
         age = item.age_minutes(self.now())
-        if age is not None and age > s.max_age_minutes:
+        # the cheapest scan wants every current offer, however old
+        if age is not None and age > s.max_age_minutes and self._collect is None:
             return self._skip(search, item, f"zu alt ({age:.0f} min)")
         if item.reserved or item.closed:
             return self._skip(search, item, "reserviert/verkauft")
@@ -659,32 +660,54 @@ class Pipeline:
         max_pages: int | None = None,
         max_ai: int | None = None,
     ) -> CheapestResult:
-        """Current listings of a Vinted search sorted by price (cheapest first), checked with
-        the same stages as new listings, until `want` hits are found. Limits: at most
-        max_pages item pages and max_ai AI calls. Works for paused searches too; nothing is
-        marked as seen, so later new listings are not affected."""
+        """Current listings of a search sorted by price (cheapest first), checked with the
+        same stages as new listings, until `want` hits are found. Limits: at most max_pages
+        item pages and max_ai AI calls. Vinted and willhaben (with its price factor). Works
+        for paused searches too; nothing is marked as seen, so later new listings are not
+        affected, and no message is sent to any seller."""
         result = CheapestResult()
         search = self.store.get_search(search_id)
         if search is None:
             result.error = "Diese Suche gibt es nicht mehr."
             return result
-        if search.source != "vinted":
-            result.error = "Die Suche nach dem günstigsten Angebot geht nur bei Vinted."
+        client = self.client_for(search.source)
+        if client is None:
+            result.error = f"{search.source} ist nicht eingerichtet."
             return result
         result.search = search
-        profile = self.cfg.profile(search.profile)
+        original = (self.cfg.profile(search.profile), search)
+        profile, search = self.source_view(*original)
         max_pages = max_pages or profile.cheapest_max_checks
         max_ai = max_ai or profile.cheapest_max_checks
         price_from = min_price(profile, search, self.cfg.settings.min_price_everywhere)
         items: dict[int, Item] = {}
         first = True
         for term in search.terms:
+            if search.source == "willhaben":
+                if not first:
+                    self._pause(self.cfg.settings.pause_between_searches)
+                first = False
+                try:
+                    found = client.search_by_price(
+                        term,
+                        search.params,
+                        max_pages=self.cfg.settings.willhaben_cheapest_pages,
+                        price_to=price_limit(profile, search),
+                        sleep=lambda: self._pause(self.cfg.settings.pause_between_searches),
+                    )
+                except VintedError as exc:
+                    log.warning("[%s] Günstigste-Suche %r: %s", search.name, term, exc)
+                    continue
+                result.requests_ok += 1
+                for item in found:
+                    items.setdefault(item.id, item)
+                continue
             for page in range(1, max(1, profile.cheapest_pages) + 1):
                 if not first:
                     self._pause(self.cfg.settings.pause_between_searches)
                 first = False
                 try:
-                    found = self.vinted.search(
+                    found = client.search(
                         term,
                         search.params,
                         price_from=price_from,
@@ -702,9 +725,19 @@ class Pipeline:
                 if len(found) < 96:
                     break  # last page
         if not result.requests_ok:
-            result.error = "Vinted hat nicht geantwortet. Bitte später noch einmal."
+            source = "willhaben" if search.source == "willhaben" else "Vinted"
+            result.error = f"{source} hat nicht geantwortet. Bitte später noch einmal."
             return result
         result.listings = len(items)
+        if profile.require_any:
+            # free: willhaben's result list already has the start of the description; a
+            # listing without any required word there is not worth loading its page
+            items = {
+                k: i
+                for k, i in items.items()
+                if not i.description
+                or find_word(f"{i.title}\n{i.description}", profile.require_any)
+            }
         stats = self.store.stats
         start_pages = stats(self.today).get("details", 0)
         start_ai = stats(self.today).get("ai_calls", 0)
@@ -722,7 +755,7 @@ class Pipeline:
                     break
                 result.checked += 1
                 try:
-                    self.process(search, profile, item)
+                    self.process(search, profile, item, original)
                 except RetryItem as exc:
                     log.info("[%s] %s: übersprungen (%s)", search.name, item.id, exc)
                 except Exception:

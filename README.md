@@ -83,7 +83,7 @@ flowchart LR
 | Add a Vinted search | Set up the search on vinted.at and send the link to the bot, then pick a profile |
 | Change price, filters, terms, name, profile; see the price list | `/menu` → tap the search |
 | Pause a search | `/menu` → search → ⏸ (or the button under single-photo alerts) |
-| Cheapest offers online right now | `/menu` → Vinted search → 💰 *Günstigste finden*: sorts all current listings by price, runs them through the same checks and sends the 3 cheapest that fit (also for paused searches; limits per profile) |
+| Cheapest offers online right now | `/menu` → search → 💰 *Günstigste finden* (Vinted and willhaben): sorts all current listings by price, runs them through the same checks and sends the 3 cheapest that fit (also for paused searches; limits per profile) |
 | Today's numbers and AI cost | `/status` |
 | Automatic willhaben messages | `/nachrichten`, `/nachrichten an`, `/nachrichten aus` |
 

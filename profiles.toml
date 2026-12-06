@@ -527,3 +527,22 @@ modell: Marke und Modell MIT Stückzahl, z.B. '4er-Set Tapo P110' oder '1x Shell
 ok_defects = []
 no_go = ["defekt, kaputt oder ungetestet"]
 check_icloud = false
+
+[profile.oled_monitor]
+label = "OLED-Monitor"
+emoji = "📺"
+require_any = ["oled"]        # kostenlos: ohne "OLED" in Titel/Beschreibung keine KI (auch QD-OLED, WOLED)
+exclude = ["defekt", "kaputt", "bastler", "für teile", "ersatzteil", "nur standfuß", "nur netzteil", "fernseher"]
+exclude_desc = ["ich suche", "nur tausch"]
+ai_check = """Ein funktionsfähiger OLED-Monitor für den PC (OLED, QD-OLED oder WOLED; alle Marken,
+alle Größen). passt = 'nein' bei LCD/IPS/VA/TN/Mini-LED-Monitoren (auch wenn 'OLED' nur zum Vergleich
+genannt wird, z.B. 'fast wie OLED'), Fernsehern, Laptops, Tablets, Handys, Zubehör allein (Standfuß,
+Netzteil, Kabel) und Suchanzeigen. Ist aus dem Text nicht klar, ob das Panel wirklich OLED ist:
+passt = 'unklar'. modell_key: 'OLED-Monitor', wenn es ein solcher Monitor ist, sonst 'keins'.
+Einbrennen (Burn-in) als Defekt aufschreiben, ist aber kein No-Go."""
+ok_defects = []
+no_go = ["defekt: kein Bild, Streifen/Linien, gesprungenes oder beschädigtes Panel, geht nicht an"]
+check_icloud = false
+
+[profile.oled_monitor.max_prices]
+"OLED-Monitor" = 200
