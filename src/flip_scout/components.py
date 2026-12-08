@@ -21,7 +21,7 @@ class Catalog:
     ssd_capacities: list[int] = field(default_factory=list)
     pc_discount: float = 0.15
     part_quantile: float = 0.10
-    min_prices: dict[str, float] = field(default_factory=dict)
+    flat_prices: dict[str, float] = field(default_factory=dict)
     part_good_quantile: float = 0.05
     min_count: int = 20
     psu_classes: list[int] = field(default_factory=lambda: [500, 650, 850])
@@ -54,7 +54,7 @@ def load_catalog(path: Path) -> Catalog:
         ssd_capacities=list(raw.get("ssd", {}).get("capacities_gb", [])),
         pc_discount=float(raw.get("formula", {}).get("pc_discount", 0.15)),
         part_quantile=float(raw.get("formula", {}).get("part_quantile", 0.10)),
-        min_prices={k: float(v) for k, v in raw.get("min_prices", {}).items()},
+        flat_prices={k: float(v) for k, v in raw.get("flat_prices", {}).items()},
         part_good_quantile=float(raw.get("formula", {}).get("part_good_quantile", 0.05)),
         min_count=int(raw.get("formula", {}).get("min_count", 20)),
         psu_classes=list(raw.get("psu", {}).get("classes_w", [500, 650, 850])),

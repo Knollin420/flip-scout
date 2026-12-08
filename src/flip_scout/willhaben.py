@@ -132,6 +132,48 @@ class WillhabenMessenger:
             raise WillhabenLoginExpired("willhaben-Login abgelaufen oder Cookie ungültig")
         return email, first
 
+    CHAT_API = BASE + "/webapi/chat-api/v1"
+
+    def _get_json(self, url: str):
+        """GET on the chat API (what the website's message page reads; nothing changes)."""
+        headers = {**self._headers(BASE + "/iad/myprofile/chat")}
+        headers.pop("Content-Type", None)
+        resp = self.session.get(url, headers=headers, timeout=self.timeout)
+        if resp.status_code in (401, 403):
+            raise WillhabenLoginExpired(f"HTTP {resp.status_code}")
+        if resp.status_code != 200:
+            raise WillhabenError(f"HTTP {resp.status_code}: {resp.text[:200]}")
+        try:
+            return resp.json()
+        except ValueError as exc:
+            raise WillhabenError("Antwort ist kein JSON") from exc
+
+    def conversations(self, limit: int = 50) -> list[dict]:
+        """Newest conversations (ad_info.id = willhaben ad id, last_message.is_mine)."""
+        data = self._get_json(f"{self.CHAT_API}/conversations?limit={limit}&offset=0")
+        return data.get("conversations") or []
+
+    def messages(self, conversation_id: str, limit: int = 20) -> list[dict]:
+        """Messages of a conversation, newest first (text, is_mine, created_at)."""
+        data = self._get_json(
+            f"{self.CHAT_API}/conversations/{conversation_id}/messages?limit={limit}&offset=0"
+        )
+        return data.get("messages") or []
+
+    def replies(self, ad_id: int, since: str, conversations: list[dict] | None = None) -> list[str]:
+        """The seller's messages about this ad written after `since` (ISO time, UTC),
+        oldest first. Reads the message list only if the conversation has news."""
+        convs = self.conversations() if conversations is None else conversations
+        conv = next((c for c in convs if (c.get("ad_info") or {}).get("id") == int(ad_id)), None)
+        if not conv or (conv.get("updated_at") or "") < since:
+            return []
+        found = [
+            m
+            for m in self.messages(conv["conversation_id"])
+            if not m.get("is_mine") and (m.get("created_at") or "") > since and m.get("text")
+        ]
+        return [m["text"].strip() for m in sorted(found, key=lambda m: m.get("created_at", ""))]
+
     def send(self, ad_id: int, ad_url: str, text: str) -> str:
         """Sends one message. Returns the endpoint used. Raises if nothing was sent."""
         email, first = self.account(ad_url)

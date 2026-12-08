@@ -299,6 +299,10 @@ class Store:
     def delete(self, key: str) -> None:
         self._exec("DELETE FROM kv WHERE key = ?", (key,))
 
+    def kv_prefix(self, prefix: str) -> dict[str, str]:
+        rows = self._all("SELECT key, value FROM kv WHERE key LIKE ?", (prefix + "%",))
+        return {r["key"]: r["value"] for r in rows}
+
     # --- market log (willhaben hardware) --------------------------------------
 
     def market_add(self, row: dict) -> bool:

@@ -174,16 +174,50 @@ def test_pc_value_owner_formula():
         "RTX 3060": {"q": 150},
         "B660": {"q": 50},
         "DDR4 16 GB": {"q": 25},
+        "SSD NVMe 500 GB": {"q": 20},
     }
-    comps = {"cpu": ["i5-12400"], "gpu": ["RTX 3060"], "mainboard": ["B660"], "ram": ["DDR4 16 GB"]}
+    comps = {
+        "cpu": ["i5-12400"],
+        "gpu": ["RTX 3060"],
+        "mainboard": ["B660"],
+        "ram": ["DDR4 16 GB"],
+        "ssd": ["SSD NVMe 500 GB"],
+        "psu": ["Netzteil ab 850 W"],  # wattage does not matter: flat 20 €
+    }
     v = pc_value(comps, stats, CATALOG)
-    assert v["parts"]["psu"] == ("Mindestpreis", 15)  # has a GPU: PSU at least 15 €
-    assert v["value"] == 80 + 150 + 50 + 25 + 15 and v["missing"] == []
-    assert v["max_price"] == round(320 * 0.85, 2)  # 15 % below the parts
-    no_gpu = pc_value({"cpu": ["i5-12400"]}, stats, CATALOG)
-    assert "psu" not in no_gpu["parts"] and no_gpu["missing"] == ["gpu"]
-    unpriced = pc_value({"cpu": ["i9-14900K"], "gpu": ["RTX 3060"]}, stats, CATALOG)
+    assert v["parts"]["psu"] == ("pauschal", 20) and v["parts"]["case"] == ("pauschal", 20)
+    assert v["value"] == 80 + 150 + 50 + 25 + 20 + 20 + 20 and v["missing"] == []
+    assert v["max_price"] == round(365 * 0.85, 2)  # 15 % below the parts
+    partly = pc_value({"cpu": ["i5-12400"], "gpu": ["RTX 3060"]}, stats, CATALOG)
+    assert partly["missing"] == ["mainboard", "ram", "ssd"]  # exact prices only: not rated
+    unpriced = pc_value({**comps, "cpu": ["i9-14900K"]}, stats, CATALOG)
     assert unpriced["missing"] == ["cpu"]  # named, but no price logged yet
+
+
+def test_junk_is_left_out_of_prices():
+    store = Store(":memory:")
+    rows = [
+        item(1, "Gigabyte RTX 5080 Gaming OC", 1000, "5882"),
+        item(2, "OVP Gigabyte RTX5080 - nur OVP", 20, "5882"),
+        item(3, "ROG Astral RTX 5090 - OVP mit Zubehör, ohne Grafikkarte", 50, "5882"),
+        item(4, "Suche RTX 5080", 900, "5882"),
+        item(5, "OVP Gigabyte RTX5080", 20, "5882"),
+        item(6, "RTX 5090 Founders Edition Verpackung", 100, "5882"),
+        item(7, "Gigabyte RTX 5080", 30, "5882", text="Nur Originalverpackung"),
+        item(8, "RTX 5080 mit Verpackung", 950, "5882"),
+    ]
+    for r in rows:
+        store.market_add(market_row(r, CATALOG, 1000))
+    stats = price_stats(store, days=1, now=2000)
+    assert stats["RTX 5080"]["count"] == 2 and stats["RTX 5080"]["min"] == 950
+    assert "RTX 5090" not in stats
+
+
+def test_outliers_far_below_the_median_do_not_count():
+    store = Store(":memory:")
+    for n, price in enumerate([300, 320, 310, 290, 15]):
+        store.market_add(market_row(item(n, "RTX 3070", price, "5882"), CATALOG, 1000))
+    assert price_stats(store, days=1, now=2000)["RTX 3070"]["min"] == 290
 
 
 def test_quantile_is_the_cheapest_ten_percent():

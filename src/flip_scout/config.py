@@ -94,6 +94,8 @@ class Settings:
     willhaben_question: str = ""
     willhaben_questions: dict[str, str] = field(default_factory=dict)
     willhaben_no_interest: str = ""  # after an answer that makes the listing uninteresting
+    willhaben_answer_check_minutes: float = 5.0  # how often the inbox is read for answers
+    willhaben_answer_wait_hours: float = 48.0  # no answer by then: forget the question
     # Vinted only: payment or contact outside Vinted (no buyer protection) -> skip for free.
     # Negated phrases ("nicht über WhatsApp") do not count.
     vinted_exclude_words: list[str] = field(default_factory=list)
@@ -177,6 +179,9 @@ class Profile:
     # Still unclear after the photo check (CPU/RAM type unknown): one more AI check with ALL
     # photos (up to ai.max_full_photos), looking for stickers, type plates, system info
     full_photo_check: bool = False
+    # willhaben: still unclear after all photos -> ask the seller (willhaben_question) and
+    # decide on the answer (Telegram or willhaben_no_interest)
+    ask_seller: bool = False
 
     def __post_init__(self) -> None:
         if not self.label:

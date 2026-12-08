@@ -214,6 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     monitor.started()
     pruned_day = ""
     last_market = 0.0
+    last_answers = 0.0
     fast = {p.label: p.interval_minutes for p in cfg.profiles.values() if p.interval_minutes}
     log.info(
         "flip-scout läuft – Intervall %g min%s",
@@ -238,6 +239,11 @@ def main(argv: list[str] | None = None) -> int:
             ):
                 last_market = time.time()
                 pipeline.market.scan()
+            if pipeline.messenger and (
+                time.time() - last_answers >= 60 * cfg.settings.willhaben_answer_check_minutes - 30
+            ):
+                last_answers = time.time()
+                pipeline.check_seller_answers()
             monitor.maybe_heartbeat()
             today = cfg.settings.day(time.time())
             if today != pruned_day:

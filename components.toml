@@ -175,8 +175,13 @@ min_count = 20
 [psu]
 classes_w = [500, 650, 850]  # -> "Netzteil bis 499 W", "500-649 W", "650-849 W", "ab 850 W"
 
-[min_prices]          # € for parts of a PC that are not recognized
-psu_with_gpu = 15     # a desktop PC with a graphics card always has a PSU worth >= 15 €
+# Owner, 08.12.2026: exact prices per part (no minimum prices for unknown parts – a PC
+# whose CPU/GPU/mainboard/RAM/SSD is unknown is not rated). Only these are flat:
+[flat_prices]
+psu = 20              # a running PC: PSU always 20 €, whatever wattage
+case = 20             # 20 €, maybe 30 € (owner not sure yet)
+# cooling_air = ?     # owner: water cooling a bit more, otherwise less (amounts open)
+# cooling_water = ?
 
 # Still open (owner):
 # [priorities]   weight per component kind (cpu, gpu high; case, psu low)

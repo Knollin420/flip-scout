@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import statistics
 import time
 
@@ -113,9 +114,14 @@ def price_stats(
         keys = row["components"].get(own, []) if own else []
         if len(keys) != 1 or not row["price"] or row["condition"] == "defekt":
             continue
+        if JUNK.search(row["title"]) or JUNK_TEXT.search((row["text"] or "")[:200]):
+            continue
         prices.setdefault(keys[0], []).append(float(row["price"]))
     stats = {}
     for key, values in prices.items():
+        if len(values) >= 3:
+            middle = statistics.median(values)
+            values = [v for v in values if v >= OUTLIER * middle]
         values.sort()
         stats[key] = {
             "count": len(values),
@@ -127,7 +133,21 @@ def price_stats(
     return stats
 
 
-PC_PARTS = ("cpu", "gpu", "mainboard", "ram", "ssd", "psu", "case")
+PC_PARTS = ("cpu", "gpu", "mainboard", "ram", "ssd")  # exact prices (owner, 08.12.)
+FLAT_PARTS = ("psu", "case", "cooling_air", "cooling_water")  # flat prices if set
+
+# Listings that are not the part itself: empty boxes, wanted ads, accessories. Left out
+# of the price statistics (works for already logged listings too).
+JUNK = re.compile(
+    r"\b(?:nur|leere?|leerer)\s+(?:die\s+)?(?:original)?(?:ovp|karton|verpackung|box)\b"
+    r"|\bovp\b.*\bohne\b|^\s*ovp\b|(?<!mit )(?<!inkl\. )(?<!inkl )\bverpackung\b"
+    r"|\bohne\s+(?:grafikkarte|gpu|cpu|prozessor)\b|\b(?:suche|tausche?|gesucht)\b"
+    r"|adapter|halterung|halter\b|backplate|wasserblock|kühlblock|kühler\s+für|abdeckung"
+    r"|top\s?case|festplattengehäuse|einbaurahmen|kabel|riser|\bhub\b",
+    re.I,
+)
+JUNK_TEXT = re.compile(r"\bnur\s+(?:die\s+)?(?:original)?(?:ovp|verpackung|karton)\b", re.I)
+OUTLIER = 0.3  # with 3+ prices: below 30 % of the median is no real offer (box, typo)
 
 
 def part_is_cheap(key: str, price: float, stats: dict, catalog: Catalog) -> bool | None:
@@ -140,26 +160,29 @@ def part_is_cheap(key: str, price: float, stats: dict, catalog: Catalog) -> bool
 
 
 def pc_value(components: dict[str, list[str]], stats: dict, catalog: Catalog) -> dict:
-    """Owner's formula for a whole desktop PC: sum of the cheap part prices (stats "q"),
-    unknown parts at their minimum price; a good offer is at most (1 - pc_discount) of it.
+    """Owner's formula for a whole desktop PC: sum of the cheap part prices (stats "q") of
+    CPU, GPU, mainboard, RAM and SSD, plus flat prices for PSU, case (and cooling, once
+    set); a good offer is at most (1 - pc_discount) of it. A part that is unknown or has
+    no logged price yet makes the PC not ratable ("missing").
     Returns {"parts": {kind: (key, €)}, "missing": [...], "value": €, "max_price": €}."""
     parts: dict[str, tuple[str, float]] = {}
     missing: list[str] = []
     for kind in PC_PARTS:
         keys = components.get(kind, [])
         priced = [(k, stats[k]["q"]) for k in keys if k in stats]
-        if priced:
-            parts[kind] = (
-                priced[0]
-                if kind != "ssd"
-                else (" + ".join(k for k, _ in priced), sum(p for _, p in priced))
-            )
-        elif kind == "psu" and components.get("gpu") and "psu_with_gpu" in catalog.min_prices:
-            parts[kind] = ("Mindestpreis", catalog.min_prices["psu_with_gpu"])
-        elif kind in catalog.min_prices:
-            parts[kind] = ("Mindestpreis", catalog.min_prices[kind])
-        elif keys or kind in ("cpu", "gpu"):
-            missing.append(kind)  # named but no price known yet / main part unknown
+        if not priced:
+            missing.append(kind)
+        elif kind == "ssd":
+            parts[kind] = (" + ".join(k for k, _ in priced), sum(p for _, p in priced))
+        else:
+            parts[kind] = priced[0]
+    for kind in ("psu", "case"):
+        if kind in catalog.flat_prices:
+            parts[kind] = ("pauschal", catalog.flat_prices[kind])
+    water = bool(components.get("cooling_water"))
+    cooling = "cooling_water" if water else "cooling_air"
+    if cooling in catalog.flat_prices:
+        parts["cooling"] = ("pauschal", catalog.flat_prices[cooling])
     value = sum(p for _, p in parts.values())
     return {
         "parts": parts,

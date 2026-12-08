@@ -15,11 +15,14 @@ import logging
 import random
 import time
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 
 from .ai import AIChecker, AIResponse, AIRetryLater, AIUnavailable
 from .config import Config, Profile
+from .cpu import UNKNOWN as CPU_UNKNOWN
 from .notify import Notifier, format_hit
 from .rules import (
+    RAM_UNKNOWN,
     UNKNOWN_PROBLEMS,
     Decision,
     cpu_check_problem,
@@ -42,7 +45,7 @@ from .rules import (
 )
 from .store import Search, Store
 from .vinted import Item, VintedClient, VintedError
-from .willhaben import WillhabenLoginExpired, haggle_offer, message_text
+from .willhaben import WillhabenLoginExpired, haggle_offer, message_text, question_text
 
 log = logging.getLogger(__name__)
 
@@ -414,6 +417,8 @@ class Pipeline:
                 )
                 decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
                 if not decision.notify:
+                    if self._ask_seller(search, profile, item, ai_data, full_text):
+                        return self._skip(search, item, "unklar – Verkäufer gefragt")
                     return self._skip(search, item, f"alle Fotos: {decision.reason}")
             if not decision.notify:
                 return self._skip(search, item, f"Foto-Check: {decision.reason}")
@@ -617,6 +622,7 @@ class Pipeline:
         ai_data: dict | None,
         warnings: list[str],
         sure: bool = True,
+        auto_message: bool = True,
     ) -> bool:
         limit = None
         if item.source == "willhaben":
@@ -637,10 +643,12 @@ class Pipeline:
                     return self._skip(
                         search, item, f"über deinem Limit {limit:g} € und Festpreis ({fixed!r})"
                     )
-                warnings = [
-                    *warnings,
-                    f"💬 Über deinem Limit von {limit:g} € – Nachricht schlägt {proposal:g} € vor",
-                ]
+                hint = (
+                    f"Nachricht schlägt {proposal:g} € vor"
+                    if auto_message
+                    else f"Vorschlag: {proposal:g} €"
+                )
+                warnings = [*warnings, f"💬 Über deinem Limit von {limit:g} € – {hint}"]
         text = format_hit(search, profile, item, ai_data, warnings)
         if self._collect is not None:  # cheapest scan: collect, report later in price order
             self._collect.append((item, text))
@@ -658,7 +666,7 @@ class Pipeline:
         log.info(
             "[%s] ✓ TREFFER %s (%.0f €) %s", search.name, item.title[:60], item.price, item.url
         )
-        if item.source == "willhaben":
+        if item.source == "willhaben" and auto_message:
             self._auto_message(search, item, limit, sure)
         return True
 
@@ -815,6 +823,188 @@ class Pipeline:
 
     # --- willhaben: automatic message to the seller -------------------------
 
+    def _wh_send(self, ad_id: int, url: str, text: str) -> bool:
+        """Sends one willhaben message; counts it for the daily limit. Login expired:
+        Telegram alert once a day. False = not sent."""
+        try:
+            self.messenger.send(ad_id, url, text)
+        except WillhabenLoginExpired:
+            log.warning("willhaben-Login abgelaufen – keine Nachricht an %s", ad_id)
+            self._wh_login_alert()
+            return False
+        except Exception as exc:
+            log.warning("willhaben-Nachricht an %s fehlgeschlagen: %s", ad_id, exc)
+            self.notifier.send_text(f"⚠️ Automatische Nachricht fehlgeschlagen: {exc}"[:300])
+            return False
+        self._count("wh_messages")
+        return True
+
+    def _messages_allowed(self) -> bool:
+        s = self.cfg.settings
+        return bool(
+            self.messenger
+            and s.willhaben_auto_message
+            and self.store.get("wh_auto_message") != "0"  # /nachrichten aus
+            and self.store.stats(self.today).get("wh_messages", 0)
+            < s.willhaben_max_messages_per_day
+        )
+
+    # --- willhaben: ask the seller about what stayed unclear -------------------
+
+    QUESTION_TOPICS = {CPU_UNKNOWN: ["cpu"], RAM_UNKNOWN: ["ram"]}
+
+    def _ask_seller(
+        self, search: Search, profile: Profile, item: Item, ai_data: dict | None, text: str
+    ) -> bool:
+        """Still unclear after all photos (CPU / RAM type): ask the seller on willhaben and
+        remember the listing; the answer decides later (check_seller_answers)."""
+        s = self.cfg.settings
+        if not (profile.ask_seller and item.source == "willhaben" and ai_data):
+            return False
+        if ai_data.get("passt") == "nein" or item.private is not True:
+            return False
+        problem = cpu_check_problem(profile, ai_data, text)
+        topics = self.QUESTION_TOPICS.get(problem)
+        if not topics or not self._messages_allowed():
+            return False
+        if self.store.get(f"wh_msg:{item.id}") or self.store.get(f"wh_ask:{item.id}"):
+            return False  # never twice
+        question = question_text(
+            s.willhaben_question, s.willhaben_questions, item.seller_name, topics
+        )
+        if not question or not self._wh_send(item.id, item.url, question):
+            return False
+        since = datetime.fromtimestamp(self.now(), UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        self.store.set(f"wh_msg:{item.id}", str(self.now()))
+        self.store.set(
+            f"wh_ask:{item.id}",
+            json.dumps(
+                {
+                    "search_id": search.id,
+                    "asked_ts": self.now(),
+                    "since": since,
+                    "question": question,
+                    "topics": topics,
+                    "ai": ai_data,
+                    "item": {
+                        "id": item.id,
+                        "title": item.title,
+                        "price": item.price,
+                        "url": item.url,
+                        "photo_urls": item.photo_urls[:12],
+                        "description": item.description,
+                        "location": item.location,
+                        "seller_name": item.seller_name,
+                        "private": item.private,
+                        "source": item.source,
+                    },
+                },
+                ensure_ascii=False,
+            ),
+        )
+        log.info("[%s] ❓ Verkäufer %s gefragt (%s)", search.name, item.seller_name or "?", topics)
+        return True
+
+    def check_seller_answers(self) -> int:
+        """Reads the willhaben inbox for answers to our questions. Good answer -> Telegram
+        (the owner writes on himself); clearly not wanted -> willhaben_no_interest; still
+        unclear -> Telegram with a hint. No answer after willhaben_answer_wait_hours:
+        forgotten. Returns the number of answers handled."""
+        pending = self.store.kv_prefix("wh_ask:")
+        if not pending or not self.messenger:
+            return 0
+        try:
+            conversations = self.messenger.conversations()
+        except WillhabenLoginExpired:
+            self._wh_login_alert()
+            return 0
+        except Exception as exc:
+            log.warning("willhaben-Posteingang nicht lesbar: %s", exc)
+            return 0
+        handled = 0
+        wait = self.cfg.settings.willhaben_answer_wait_hours * 3600
+        for key, raw in pending.items():
+            ask = json.loads(raw)
+            ad_id = ask["item"]["id"]
+            try:
+                answers = self.messenger.replies(ad_id, ask["since"], conversations)
+            except Exception as exc:
+                log.warning("Antwort zu %s nicht lesbar: %s", ad_id, exc)
+                continue
+            if not answers:
+                if self.now() - ask["asked_ts"] > wait:
+                    self.store.delete(key)
+                    log.info("Keine Antwort zu %s – Frage vergessen", ad_id)
+                continue
+            try:
+                self._handle_answer(ask, answers)
+            except RetryItem as exc:
+                log.info("Antwort zu %s später erneut: %s", ad_id, exc)
+                continue
+            self.store.delete(key)
+            handled += 1
+        return handled
+
+    def _wh_login_alert(self) -> None:
+        if self.store.get("wh_login_alert_day") != self.today:
+            self.store.set("wh_login_alert_day", self.today)
+            self.notifier.send_text(
+                "🔑 willhaben-Login abgelaufen – automatische Nachrichten gehen nicht.\n"
+                "Bitte neues Cookie eintragen (wie beim ersten Mal)."
+            )
+
+    def _handle_answer(self, ask: dict, answers: list[str]) -> None:
+        search = self.store.get_search(ask["search_id"])
+        if search is None:
+            return
+        original = (self.cfg.profile(search.profile), search)
+        profile, view = self.source_view(*original)
+        self._original = original
+        item = Item(**ask["item"])
+        answer = "\n".join(answers)
+        item.description = (
+            f"{item.description}\n\nFrage an den Verkäufer: {ask['question']}\n"
+            f"Antwort des Verkäufers: {answer}"
+        )
+        text = f"{item.title}\n{item.description}"
+        ai_data = dict(ask.get("ai") or {})
+        if self.ai_budget_left():
+            try:
+                ai_data = self._ai(profile, item, []).data
+            except AIUnavailable as exc:
+                log.info("KI-Prüfung der Antwort fehlgeschlagen: %s", exc)
+        decision = decide(profile, view, item.price, ai_data, final=True, text=text)
+        quoted = answer if len(answer) <= 300 else answer[:297] + "…"
+        note = f"💬 Antwort von {item.seller_name or 'Verkäufer'}: „{quoted}“"
+        problem = cpu_check_problem(profile, ai_data, text) if profile.cpu_check else None
+        if decision.notify:
+            log.info("[%s] Antwort passt: %s", search.name, item.title[:60])
+            self._deliver(
+                view,
+                profile,
+                item,
+                ai_data,
+                [note, *decision.warnings],
+                sure=False,
+                auto_message=False,
+            )
+        elif problem in UNKNOWN_PROBLEMS:
+            log.info("[%s] Antwort unklar: %s", search.name, item.title[:60])
+            self._deliver(
+                view,
+                profile,
+                item,
+                ai_data,
+                [note, "❓ Antwort unklar – bitte selbst nachfragen"],
+                sure=False,
+                auto_message=False,
+            )
+        else:
+            log.info("[%s] Antwort: uninteressant (%s)", search.name, decision.reason)
+            text_no = self.cfg.settings.willhaben_no_interest
+            if text_no and self.messenger:
+                self._wh_send(item.id, item.url, text_no)
+
     def _auto_message(self, search: Search, item: Item, limit: float | None, sure: bool) -> None:
         s = self.cfg.settings
         if not (self.messenger and s.willhaben_auto_message):
@@ -842,25 +1032,9 @@ class Pipeline:
             s.willhaben_haggle_percent,
             s.willhaben_haggle_max,
         )
-        if not text:
-            return
-        try:
-            self.messenger.send(item.id, item.url, text)
-        except WillhabenLoginExpired:
-            log.warning("willhaben-Login abgelaufen – keine Nachricht an %s", item.id)
-            if self.store.get("wh_login_alert_day") != self.today:
-                self.store.set("wh_login_alert_day", self.today)
-                self.notifier.send_text(
-                    "🔑 willhaben-Login abgelaufen – automatische Nachrichten gehen nicht.\n"
-                    "Bitte neues Cookie eintragen (wie beim ersten Mal)."
-                )
-            return
-        except Exception as exc:
-            log.warning("willhaben-Nachricht an %s fehlgeschlagen: %s", item.id, exc)
-            self.notifier.send_text(f"⚠️ Automatische Nachricht fehlgeschlagen: {exc}"[:300])
+        if not text or not self._wh_send(item.id, item.url, text):
             return
         self.store.set(f"wh_msg:{item.id}", str(self.now()))
-        self._count("wh_messages")
         who = item.seller_name or "den Verkäufer"
         extra = f" – mit Preisvorschlag {offer:g} €" if offer is not None else ""
         log.info("[%s] ✉️ Nachricht an %s gesendet (%s)%s", search.name, who, item.id, extra)

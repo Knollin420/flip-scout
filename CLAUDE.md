@@ -65,9 +65,13 @@ Code, Commits und README auf Englisch.
   PC-Komponenten + PCs mit (Tabelle `market`, ohne KI, nur Wien/privat wie der willhaben-
   Client), erkannte Komponenten aus `components.toml` (Katalog = Mindestanforderungen).
   Auswertung: `.venv/bin/python -m flip_scout --market-report 30`.
-- Formel (Besitzer 04.12.): Teilepreis = günstigste 10 % laut Log; PC günstig, wenn ≤ 85 %
-  der Teilesumme; unbekannte Teile = Mindestpreis (`[min_prices]`, Netzteil 15 € bei PC mit
-  GPU). Gewichte und Startpreise gibt der Besitzer später. Speicher max. 30 GB (Log ~60 MB/Jahr).
+- Formel (Besitzer 04./08.12.): Teilepreis = günstigste 10 % laut Log (genaue Preise, KEINE
+  Mindestpreise; unbekanntes Teil = PC nicht bewertbar); PC günstig, wenn ≤ 85 % der
+  Teilesumme. Pauschal (`[flat_prices]`): Netzteil 20 € (laufender PC, Watt egal), Gehäuse
+  20 € (vielleicht 30), Kühlung: Wasser etwas mehr, sonst weniger (Beträge offen).
+  Erst weiter sammeln (Preise noch ungenau), dann Startpreise für Einzelteile, später Gewichte
+  und PCs. Statistik ignoriert leere OVP/Such-/Zubehöranzeigen (`market.JUNK`) und Preise
+  unter 30 % des Medians. Speicher max. 30 GB (Log ~60 MB/Jahr).
 - Einzelteil günstig = unter den günstigsten 5 % der geloggten Anzeigen (ab 20 Preisen). Nur
   Wien. Kein Intel Arc. Netzteile grob (Watt-Klassen), Gehäuse ein Schlüssel. Texte für
   Fragen/Absage stehen vorbereitet in `profiles.toml` (`willhaben_question(s)`,
@@ -152,14 +156,20 @@ Code, Commits und README auf Englisch.
   `full_photo_check` – bleibt nach dem Foto-Check CPU oder RAM-Typ unklar, prüft die KI ALLE
   Fotos (bis `ai.max_full_photos` = 12) auf Aufkleber, Typenschild, Systeminfo; eine dort
   gelesene Modellnummer wird recherchiert (wenn `model_research`).
-- Geplant (Besitzer will es, nur willhaben, NICHT Vinted): Bleibt es unklar, schreibt die KI
-  eine Frage an den Verkäufer, der Bot schickt sie automatisch und meldet je nach Antwort.
-  Antworten lesen ist noch nicht gebaut: braucht ein gültiges willhaben-Cookie, um den
-  Posteingang der Webseite zu untersuchen. Auf Vinted keine Nachrichten (Login, ToS).
-  Nach der Antwort (Besitzer 04.12.): Ist der Laptop danach uninteressant, schreibt der Bot
-  dem Verkäufer genau „Ah okay, vielen dank für die Antwort dann habe ich leider doch kein
-  Interesse“. Ist die Antwort gut, kommt der Treffer nach Telegram (mit Frage + Antwort), und
-  der Besitzer schreibt selbst weiter; der Bot schreibt dann nichts mehr.
+- Verkäufer fragen (seit 08.12.2026, nur willhaben, `ask_seller` bei Mini-PC, Laptop, Laptop
+  DDR5): bleibt CPU/RAM-Typ nach allen Fotos unklar und die Anzeige ist privat, schickt der
+  Bot `willhaben_question` (Zeilen aus `willhaben_questions`) und merkt sich die Anzeige
+  (`kv` `wh_ask:<ad_id>`). Alle `willhaben_answer_check_minutes` liest er den Posteingang
+  (nur lesend: GET `/webapi/chat-api/v1/conversations` und `…/<id>/messages`). Antwort:
+  KI-Textprüfung mit Frage + Antwort, `rules.decide` entscheidet. Passt → Telegram mit
+  „💬 Antwort von …“, danach keine Nachricht mehr (Besitzer schreibt selbst). Klar
+  uninteressant → `willhaben_no_interest` (Text des Besitzers). Weiter unklar → Telegram mit
+  Hinweis. Keine Antwort nach `willhaben_answer_wait_hours` (48 h) → vergessen. Zählt zum
+  Tageslimit, `/nachrichten aus` schaltet auch die Fragen ab. Gesendet wird wie die erste
+  Nachricht über `sendrequest` (die Webseite antwortet im Chat per WebSocket – nicht
+  nachgebaut). Auf Vinted keine Nachrichten (Login, ToS).
+- Cookie NICHT wachhalten (Besitzer 08.12.). Beim Erneuern auf doppeltes Einfügen achten
+  (zwei `BBX_JSESSIONID`: die spätere gilt).
 
 ## Pausierte Vinted-Suchen (Besitzer-Entscheidung 04.12.2026)
 
