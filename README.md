@@ -6,7 +6,8 @@ flip-scout watches second-hand marketplaces for underpriced items you can flip �
 iPhones and MacBooks, consoles, GPUs, RAM, CPUs, mini PCs, sneakers — and sends you a Telegram
 alert with photos and a short AI briefing within a minute or two of the listing going online.
 
-- **Vinted** (all of Europe via vinted.at) and **willhaben.at** (Vienna, private sellers only)
+- **Vinted** (all of Europe via vinted.at), **willhaben.at** (Vienna, private sellers only) and
+  **kleinanzeigen.de** (radius around a German postal code, filtered by the bot)
 - **The AI reads, the code decides:** Claude returns structured JSON (model, CPU, defects,
   activation lock …); plain Python rules decide what gets reported
 - **Cheap first:** most listings are rejected by free filters before any AI call

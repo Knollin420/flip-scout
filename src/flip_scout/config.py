@@ -34,6 +34,10 @@ class Settings:
     vinted_pause_hours: list[int] = field(default_factory=list)
     # willhaben.at (Vienna by default). Searches with source "willhaben" use these.
     willhaben_enabled: bool = False
+    # kleinanzeigen.de: searches with source "kleinanzeigen" (radius/price filtered locally)
+    kleinanzeigen_enabled: bool = False
+    kleinanzeigen_interval_minutes: float = 3.0
+    kleinanzeigen_private_only: bool = True  # skip shops ("PRO") and commercial sellers
     # Market log: every new willhaben PC / PC part listing (no AI, see market.py)
     market_log: bool = False
     market_paths: list[str] = field(

@@ -46,6 +46,8 @@ from .willhaben import WillhabenLoginExpired, haggle_offer, message_text
 
 log = logging.getLogger(__name__)
 
+SOURCE_NAMES = {"vinted": "Vinted", "willhaben": "willhaben", "kleinanzeigen": "Kleinanzeigen"}
+
 
 class RetryItem(Exception):
     """Check this item again in the next run (forget it in 'seen')."""
@@ -88,11 +90,13 @@ class Pipeline:
         rand=random.uniform,
         willhaben=None,
         messenger=None,
+        kleinanzeigen=None,
     ):
         self.cfg = cfg
         self.store = store
         self.vinted = vinted
         self.willhaben = willhaben  # WillhabenClient or None
+        self.kleinanzeigen = kleinanzeigen  # KleinanzeigenClient or None
         self.messenger = messenger  # WillhabenMessenger or None (automatic messages)
         self.market = None  # MarketLogger or None (willhaben hardware market log)
         self.ai = ai
@@ -168,6 +172,8 @@ class Pipeline:
         """Seconds between two runs of a search with this profile."""
         if search is not None and search.source == "willhaben":
             return 60 * self.cfg.settings.willhaben_interval_minutes
+        if search is not None and search.source == "kleinanzeigen":
+            return 60 * self.cfg.settings.kleinanzeigen_interval_minutes
         return 60 * (profile.interval_minutes or self.cfg.settings.interval_minutes)
 
     def is_due(self, search: Search, profile: Profile) -> bool:
@@ -178,7 +184,9 @@ class Pipeline:
         return self.now() - last >= self.search_interval(profile, search) - half_tick
 
     def client_for(self, source: str):
-        return self.willhaben if source == "willhaben" else self.vinted
+        return {"willhaben": self.willhaben, "kleinanzeigen": self.kleinanzeigen}.get(
+            source, self.vinted
+        )
 
     def source_view(self, profile: Profile, search: Search) -> tuple[Profile, Search]:
         """willhaben: all price limits raised by willhaben_price_factor (e.g. +20 %)."""
@@ -304,7 +312,10 @@ class Pipeline:
             return self._skip(search, item, "reserviert/verkauft")
         if item.promoted and self._collect is None:  # the cheapest scan wants every offer
             return self._skip(search, item, "beworbene (hochgeschobene) Anzeige")
-        if item.source == "willhaben" and s.willhaben_private_only and item.private is False:
+        if item.private is False and (
+            (item.source == "willhaben" and s.willhaben_private_only)
+            or (item.source == "kleinanzeigen" and s.kleinanzeigen_private_only)
+        ):
             return self._skip(search, item, "Händleranzeige")
         lowest = min_price(profile, search, s.min_price_everywhere)
         if lowest is not None and item.price < lowest:
@@ -674,6 +685,12 @@ class Pipeline:
         if client is None:
             result.error = f"{search.source} ist nicht eingerichtet."
             return result
+        if search.source == "kleinanzeigen":
+            result.error = (
+                "Bei Kleinanzeigen geht „Günstigste finden“ nicht: Sortieren nach Preis ist "
+                "dort für Bots nicht erlaubt (robots.txt)."
+            )
+            return result
         result.search = search
         original = (self.cfg.profile(search.profile), search)
         profile, search = self.source_view(*original)
@@ -725,7 +742,7 @@ class Pipeline:
                 if len(found) < 96:
                     break  # last page
         if not result.requests_ok:
-            source = "willhaben" if search.source == "willhaben" else "Vinted"
+            source = SOURCE_NAMES.get(search.source, search.source)
             result.error = f"{source} hat nicht geantwortet. Bitte später noch einmal."
             return result
         result.listings = len(items)

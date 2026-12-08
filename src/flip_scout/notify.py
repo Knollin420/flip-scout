@@ -90,8 +90,15 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+SOURCE_LABELS = {
+    "vinted": "🔵 VINTED",
+    "willhaben": "🟢 WILLHABEN",
+    "kleinanzeigen": "🟠 KLEINANZEIGEN",
+}
+
+
 def seller_text(item: Item) -> str:
-    if item.source == "willhaben":
+    if item.source in ("willhaben", "kleinanzeigen"):
         kind = {True: "Privatperson", False: "Händler"}.get(item.private, "?")
         where = f" · 📍 {item.location}" if item.location else ""
         return f"👤 {item.seller_name or 'Verkäufer'} ({kind}){where}"
@@ -113,7 +120,7 @@ def format_hit(
     limit: int = CAPTION_LIMIT,
 ) -> str:
     """Builds the hit message. The link always stays at the end, the middle gets cut."""
-    source = "🟢 WILLHABEN" if item.source == "willhaben" else "🔵 VINTED"
+    source = SOURCE_LABELS.get(item.source, "🔵 VINTED")
     head = [
         source,
         f"{profile.emoji} {search.name}",

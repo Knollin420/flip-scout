@@ -45,6 +45,18 @@ Code, Commits und README auf Englisch.
   `claude`). Befehle für den Bot als `flipscout` ausführen (`sudo -u flipscout ...`),
   danach Rechte prüfen (`chown -R flipscout:flipscout /opt/flip-scout`, `.env` 600).
 
+## Kleinanzeigen (seit 07.12.2026)
+
+- Quelle `kleinanzeigen` (`kleinanzeigen.py`, ohne Login, keine Nachrichten). robots.txt
+  verbietet Umkreis (`r5`…`r200`), `/preis:`, `/sort…`: Suche = Kategorie-/Suchwort-Seite
+  OHNE Ort, z.B. `{"path": "s-notebooks/macbook/k0c278", "plz": "38118", "radius_km": 40}`;
+  Umkreis rechnet der Bot über PLZ-Koordinaten (`geo.py`, `data/plz_de.csv`, GeoNames CC BY 4.0),
+  Preis/Wörter ebenfalls lokal. Verbotene Pfade lehnt `search_url` ab. Top-Anzeigen (ohne
+  Uhrzeit) = beworben, „PRO“/gewerblich = Händler (übersprungen). Kein „Günstigste finden“
+  (Sortieren verboten). Seite = 25 neueste bundesweit, reicht bei 3 Min. Takt.
+- Suche „MacBook ab M1 · Kleinanzeigen“ (seit 08.12.2026): Profil `macbook_m`, Air/Pro mit
+  Apple-Chip bis 350 €, auch defekt (nur iCloud-Sperre schließt aus), 40 km um 38118.
+
 ## willhaben-PC-Markt (Idee des Besitzers, seit 04.12.2026)
 
 - Plan, Stand und offene Fragen: `docs/pc-market.md`. Formel (Prioritäten je Komponente) und

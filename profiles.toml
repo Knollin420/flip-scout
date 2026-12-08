@@ -6,6 +6,7 @@
 # Sicherung der alten Version: data/profiles.toml.bak-2026-11-17
 
 [settings]
+kleinanzeigen_enabled = true  # kleinanzeigen.de (Suchen mit Quelle "kleinanzeigen"; Umkreis/Preis filtert der Bot)
 market_log = true             # alle neuen willhaben-PCs und -PC-Teile mitschreiben (ohne KI)
 domain = "at"                 # vinted.at
 interval_minutes = 3          # seit 18.11.2026 (vorher 5); nicht kleiner als 3. Bei Block-Warnung zurück auf 5
@@ -546,3 +547,29 @@ check_icloud = false
 
 [profile.oled_monitor.max_prices]
 "OLED-Monitor" = 200
+
+[profile.macbook_m]
+label = "MacBook ab M1"
+emoji = "🍏"
+# kostenlos: Intel-MacBooks über Baujahr, "Intel" oder Modellnummer im Titel aussortieren
+exclude = ["2008", "2009", "2010", "2011", "2012", "2013", "2014", "2015", "2016", "2017", "2018",
+  "2019", "intel", "i3", "i5", "i7", "i9", "a1278", "a1286", "a1369", "a1370", "a1398", "a1425",
+  "a1465", "a1466", "a1502", "a1534", "a1706", "a1707", "a1708", "a1932", "a1989", "a1990",
+  "a2141", "a2159", "a2179", "a2251", "a2289", "hülle", "case für", "tasche", "sleeve",
+  "nur karton", "nur ovp", "konvolut"]
+exclude_desc = ["ich suche", "nur tausch", "suche macbook"]
+ai_check = """Ein komplettes Apple MacBook Air oder MacBook Pro mit Apple-Chip (M1, M2, M3, M4 oder M5,
+auch Pro/Max-Varianten). Zustand egal, auch defekt (Display, Akku, Tastatur …): Defekte genau
+aufschreiben, sie sind KEIN Ausschlussgrund. Intel-MacBooks (alle vor Ende 2020 und die Intel-Modelle
+von 2020: A2179, A2251, A2289) sind passt = 'nein'. Kein Zubehör, keine Einzelteile (nur Display,
+nur Mainboard), kein iPad/iMac, keine Suchanzeige. Ist der Chip aus dem Text nicht sicher
+erkennbar: passt = 'unklar' und modell_key 'keins' (dann die Fotos prüfen: 'Über diesen Mac',
+Modellnummer A#### auf der Unterseite, Tastatur mit Touch ID ohne Touch Bar usw.).
+Achtung: Die vom Verkäufer gewählten Merkmale (z.B. 'model=macbook_air_13_m3') sind oft falsch."""
+ok_defects = []
+no_go = []
+check_icloud = true           # nur eine iCloud-Sperre schließt aus
+
+[profile.macbook_m.max_prices]
+"MacBook Air mit Apple-Chip" = 350
+"MacBook Pro mit Apple-Chip" = 350

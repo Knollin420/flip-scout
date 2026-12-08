@@ -98,6 +98,11 @@ def build(args: argparse.Namespace):
             messenger = WillhabenMessenger(cfg.secrets.willhaben_cookie)
         elif s.willhaben_auto_message:
             log.warning("Kein WILLHABEN_COOKIE – keine automatischen willhaben-Nachrichten.")
+    kleinanzeigen = None
+    if cfg.settings.kleinanzeigen_enabled:
+        from .kleinanzeigen import KleinanzeigenClient
+
+        kleinanzeigen = KleinanzeigenClient()
     pipeline = Pipeline(
         cfg,
         store,
@@ -106,6 +111,7 @@ def build(args: argparse.Namespace):
         notifier,
         willhaben=willhaben,
         messenger=messenger,
+        kleinanzeigen=kleinanzeigen,
     )
     pipeline.market = None
     if willhaben is not None and cfg.settings.market_log:

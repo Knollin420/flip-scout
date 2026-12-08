@@ -68,8 +68,14 @@ def filter_text(params: dict) -> str:
     """'catalog_ids=3661, brand_ids=54661' -> 'Kategorie: Mobiltelefone · Marke: Apple'."""
     parts = []
     for key, value in params.items():
-        if key == "path":  # willhaben category
-            parts.append(f"willhaben-Kategorie: {value}")
+        if key == "path":  # willhaben category / Kleinanzeigen page
+            parts.append(f"Seite: {value}")
+            continue
+        if key == "plz":
+            radius = params.get("radius_km")
+            parts.append(f"Umkreis: {radius} km um {value}" if radius else f"PLZ: {value}")
+            continue
+        if key == "radius_km":
             continue
         names = ID_NAMES.get(key, {})
         ids = [v.strip() for v in str(value).split(",") if v.strip()]
@@ -334,7 +340,7 @@ class TelegramBot:
         for i, s in enumerate(searches, start=1):
             p = self.cfg.profile(s.profile)
             state = "✅" if s.active else "⏸"
-            src = "🟢 " if s.source == "willhaben" else ""
+            src = {"willhaben": "🟢 ", "kleinanzeigen": "🟠 "}.get(s.source, "")
             lines.append(f"{i}. {src}{p.emoji} {s.name} {state} · {price_text(s, p)}")
             row.append(_btn(f"{i}. {s.name}"[:30], f"s:{s.id}"))
             if len(row) == 2:

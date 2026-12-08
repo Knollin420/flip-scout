@@ -78,9 +78,9 @@ def build_system(profile: Profile) -> str:
         "Ein Käufer möchte dieses Produkt günstig kaufen. Erstelle ein kurzes Briefing."
     )
     parts = [
-        "Du prüfst Second-Hand-Anzeigen von Vinted für einen Käufer in Österreich, der schnell "
-        "entscheiden will, ob sich der Kauf lohnt. Antworte ausschließlich mit den geforderten "
-        "JSON-Feldern, auf Deutsch, knapp (Stichworte).",
+        "Du prüfst Second-Hand-Anzeigen (Vinted, willhaben, Kleinanzeigen) für einen Käufer, "
+        "der schnell entscheiden will, ob sich der Kauf lohnt. Antworte ausschließlich mit den "
+        "geforderten JSON-Feldern, auf Deutsch, knapp (Stichworte).",
         "",
         "WICHTIGSTE REGEL: Erfinde nichts. Was weder im Text steht noch auf den Fotos klar zu "
         "sehen ist, gilt als unklar. Lieber 'unklar' als raten.",

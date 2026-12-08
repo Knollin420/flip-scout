@@ -84,7 +84,7 @@ class Search:
     min_price: float | None = None
     active: bool = True
     terms: list[str] = field(default_factory=list)
-    source: str = "vinted"  # "vinted" or "willhaben"
+    source: str = "vinted"  # "vinted", "willhaben" or "kleinanzeigen"
 
 
 class Store:
