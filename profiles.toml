@@ -287,14 +287,18 @@ title_skip_models = ["Xbox One", "Xbox 360"]
 "Xbox Series X" = 450
 
 [profile.gpu]
-label = "Grafikkarte"
+label = "NVIDIA-Grafikkarte"
 emoji = "🖥"
-require_any = ["1080", "3060"]
-exclude = ["defekt", "kaputt", "bastler", "für teile", "laptop", "notebook"]
+title_models = true           # kostenlos: Modell im Titel -> Preis sofort prüfen
+title_skip_models = ["RTX 3070 Ti", "RTX 3080 Ti", "RTX 4070 Super", "RTX 4070 Ti", "RTX 4070 Ti Super"]
+require_any = ["1080", "3060", "3070", "3080", "4060", "4070"]
+exclude = ["defekt", "kaputt", "bastler", "für teile", "laptop", "notebook", "nur ovp", "leere ovp", "nur karton"]
 exclude_desc = ["ich suche", "nur tausch"]
-ai_check = """Eine einzelne, funktionsfähige Desktop-Grafikkarte: genau NVIDIA GeForce GTX 1080 Ti
-oder RTX 3060 oder RTX 3060 Ti. Andere Modelle (z.B. GTX 1080 ohne Ti, RTX 3050, RTX 3070)
-haben modell_key 'keins'. Kein kompletter PC oder Laptop, keine Suchanzeige."""
+ai_check = """Eine einzelne, funktionsfähige NVIDIA-Desktop-Grafikkarte (Hersteller egal). modell_key:
+'GTX 1080 Ti', 'RTX 3060' (8 oder 12 GB), 'RTX 3060 Ti', 'RTX 3070', 'RTX 3080' (10 oder 12 GB),
+'RTX 4060', 'RTX 4060 Ti' (8 oder 16 GB), 'RTX 4070'. Ti-, Super- und andere Varianten sind EIGENE
+Modelle: RTX 3070 Ti, RTX 3080 Ti, RTX 4070 Super, RTX 4070 Ti (Super), GTX 1080 ohne Ti usw.
+haben modell_key 'keins'. Kein kompletter PC oder Laptop, keine Suchanzeige, nicht nur Kühler/Karton."""
 ok_defects = []
 no_go = ["defekt oder nur teilweise funktionsfähig", "Bildfehler/Artefakte", "ungetestet oder als Bastlerware verkauft"]
 check_icloud = false
@@ -302,26 +306,41 @@ check_icloud = false
 [profile.gpu.max_prices]
 "GTX 1080 Ti" = 100
 "RTX 3060" = 199
-"RTX 3060 Ti" = 199
+"RTX 3060 Ti" = 230
+"RTX 3070" = 260
+"RTX 3080" = 350
+"RTX 4060" = 300
+"RTX 4060 Ti" = 300
+"RTX 4070" = 450
 
 [profile.gpu_amd]
 label = "AMD-Grafikkarte"
 emoji = "🟥"
-require_any = ["6800"]        # zweite Sicherung; die Suche nutzt schon das Suchwort "6800"
-exclude = ["defekt", "kaputt", "bastler", "für teile", "laptop", "notebook", "6800m", "6800 m"]
+title_models = true
+title_skip_models = ["RX 6600 XT", "RX 6650 XT", "RX 6750 XT", "RX 6750 GRE", "RX 6950 XT"]
+require_any = ["5700", "6600", "6700", "6800", "6900"]
+exclude = ["defekt", "kaputt", "bastler", "für teile", "laptop", "notebook", "5700m", "6600m", "6700m",
+  "6800m", "6800 m", "6850m", "nur ovp", "leere ovp", "nur karton"]
 exclude_desc = ["ich suche", "nur tausch"]
-ai_check = """Eine einzelne, funktionsfähige Desktop-Grafikkarte: genau AMD Radeon RX 6800 oder RX 6800 XT
-(Hersteller egal: Sapphire, PowerColor, XFX, ASUS, Gigabyte, MSI, AMD-Referenz). Andere Modelle
-(z.B. RX 6700 XT, RX 6900 XT, RX 6950 XT, RX 7800 XT, Laptop-Chip RX 6800M) haben modell_key 'keins'.
-Kein kompletter PC oder Laptop, keine Suchanzeige, nicht nur Kühler oder Karton."""
+ai_check = """Eine einzelne, funktionsfähige AMD-Radeon-Desktop-Grafikkarte (Hersteller egal: Sapphire,
+PowerColor, XFX, ASUS, Gigabyte, MSI, AMD-Referenz). modell_key: 'RX 5700', 'RX 5700 XT', 'RX 6600',
+'RX 6700', 'RX 6700 XT', 'RX 6800', 'RX 6800 XT', 'RX 6900 XT'. XT-, GRE- und andere Varianten sind
+EIGENE Modelle: RX 6600 XT, RX 6650 XT, RX 6750 XT, RX 6750 GRE, RX 6950 XT, RX 7800 XT und
+Laptop-Chips (RX 6800M usw.) haben modell_key 'keins'. Kein kompletter PC oder Laptop, keine
+Suchanzeige, nicht nur Kühler oder Karton."""
 ok_defects = []
 no_go = ["defekt oder nur teilweise funktionsfähig", "Bildfehler/Artefakte", "ungetestet oder als Bastlerware verkauft"]
 check_icloud = false
-title_models = true
 
 [profile.gpu_amd.max_prices]
-"RX 6800" = 200
-"RX 6800 XT" = 330
+"RX 5700" = 90
+"RX 5700 XT" = 130
+"RX 6600" = 130
+"RX 6700" = 200
+"RX 6700 XT" = 220
+"RX 6800" = 300
+"RX 6800 XT" = 350
+"RX 6900 XT" = 400
 
 [profile.osiris]
 label = "Osiris D3"
@@ -477,8 +496,9 @@ modell_key nach Modellnummer:
 - 'Ryzen 5 5500' = nur der Ryzen 5 5500 (eigener Preis; 5500GT gehört NICHT dazu)
 - 'Ryzen 5000er bis 5600X' = 5300G, 5500GT, 5600, 5600G, 5600GT, 5600X, 5600XT
 - 'Ryzen 5000er über 5600X' = 5700, 5700G, 5700X, 5800, 5800X, 5900X, 5950X
-- 'Ryzen X3D' = jeder Prozessor mit X3D im Namen (z.B. 5500X3D, 5600X3D, 5700X3D, 5800X3D,
-  7800X3D, 7950X3D, 9800X3D). X3D geht immer vor der Generation.
+- 'Ryzen 7 7800X3D' = nur der Ryzen 7 7800X3D (eigener Preis)
+- 'Ryzen X3D' = jeder andere Prozessor mit X3D im Namen (z.B. 5500X3D, 5600X3D, 5700X3D,
+  5800X3D, 7600X3D, 7950X3D, 9800X3D). X3D geht immer vor der Generation.
 Alle anderen (z.B. Ryzen 7000er/9000er ohne X3D, Laptop-Ryzen, Athlon): modell_key 'keins'.
 Steht die genaue Modellnummer nicht im Text: passt = 'unklar' und modell_key = 'keins'; dann
 auf den Fotos die Aufschrift auf dem Prozessor (Heatspreader) oder der Verpackung lesen."""
@@ -497,6 +517,7 @@ check_icloud = false
 "Ryzen 5000er bis 5600X" = 50
 "Ryzen 5000er über 5600X" = 90
 "Ryzen X3D" = 130
+"Ryzen 7 7800X3D" = 200
 
 [profile.smart_plug]
 label = "Smarte Steckdosen (Set ab 3)"
@@ -576,3 +597,22 @@ check_icloud = true           # nur eine iCloud-Sperre schließt aus
 [profile.macbook_m.max_prices]
 "MacBook Air mit Apple-Chip" = 350
 "MacBook Pro mit Apple-Chip" = 350
+
+[profile.ssd]
+label = "SSD bis 50 €"
+emoji = "💾"
+require_any = ["ssd", "nvme", "m.2", "m2", "msata"]
+exclude = ["defekt", "kaputt", "hdd", "extern", "portable", "usb-stick", "usb stick", "speicherkarte",
+  "gehäuse für", "adapter", "nur ovp", "leere ovp"]
+exclude_desc = ["ich suche", "nur tausch"]
+ai_check = """Eine einzelne, funktionsfähige interne SSD: 2,5-Zoll-SATA-SSD, mSATA, M.2 SATA oder M.2 NVMe
+(Hersteller und Größe egal). modell_key: 'SSD (NVMe oder SATA)', wenn es eine solche SSD ist, sonst
+'keins'. passt = 'nein' bei Festplatten (HDD), externen/portablen SSDs mit USB, USB-Sticks,
+Speicherkarten, Gehäusen/Adaptern, kompletten Laptops/PCs und Suchanzeigen. Ein Set aus mehreren SSDs
+ist okay (Stückzahl ins Feld modell schreiben)."""
+ok_defects = []
+no_go = ["defekt, fehlerhaft oder schlechter Gesundheitszustand laut Anzeige"]
+check_icloud = false
+
+[profile.ssd.max_prices]
+"SSD (NVMe oder SATA)" = 50

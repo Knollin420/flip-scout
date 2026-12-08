@@ -70,9 +70,9 @@ def _norm(text: str) -> str:
 _INTEL = re.compile(r"\bi([3579])\s*-?\s*(\d{4,5})\s*(ks|kf|k|f|t)?\b")
 _ULTRA = re.compile(r"\bultra\s*([579])\s*(\d{3})\s*(kf|k|f|t)?\b")
 _RYZEN = re.compile(
-    r"\b(?:ryzen|r)\s*([3579])\s*(?:pro\s*)?-?\s*(\d{4})\s*(x3d|xt|x|gt|ge|g|f|af)?\b"
+    r"\b(?:ryzen|r)\s*([3579])\s*(?:pro\s*)?-?\s*(\d{4})\s*(x3d|xt|x|gt|ge|g|f|af|t)?\b"
 )
-_RYZEN_NO_TIER = re.compile(r"\bryzen\s+(\d{4})\s*(x3d|xt|x|gt|g|f)?\b")
+_RYZEN_NO_TIER = re.compile(r"\bryzen\s+(\d{4})\s*(x3d|xt|x|gt|g|f|t)?\b")
 
 
 def _cpu_key(prefix: str, number: str, suffix: str) -> str:
@@ -119,6 +119,9 @@ def find_cpus(text: str, catalog: Catalog) -> list[str]:
 _NVIDIA = re.compile(r"\b(gtx|rtx|gt)\s*-?\s*(\d{4})\s*(ti\s*super|ti|super)?\b")
 _NVIDIA_BARE = re.compile(r"\b(?:geforce|nvidia)\s+(\d{4})\s*(ti\s*super|ti|super)?\b")
 _AMD = re.compile(r"\b(?:rx|radeon)\s*-?\s*(\d{3,4})\s*(xtx|xt|gre)?\b")
+_VEGA = re.compile(r"\bvega\s*(56|64)\b")
+_RADEON_VII = re.compile(r"\bradeon\s+vii\b")
+_TITAN = re.compile(r"\btitan\s*(xp|x|rtx)\b")
 
 
 def find_gpus(text: str, catalog: Catalog) -> list[str]:
@@ -140,6 +143,12 @@ def find_gpus(text: str, catalog: Catalog) -> list[str]:
             add(key)
     for number, extra in _AMD.findall(t):
         add(" ".join(x for x in ("RX", number, extra.upper()) if x))
+    for number in _VEGA.findall(t):
+        add(f"RX Vega {number}")
+    if _RADEON_VII.search(t):
+        add("Radeon VII")
+    for model in _TITAN.findall(t):
+        add({"xp": "TITAN Xp", "x": "TITAN X", "rtx": "TITAN RTX"}[model])
     return found
 
 
@@ -154,7 +163,7 @@ def find_chipsets(text: str, catalog: Catalog) -> list[str]:
     t = _norm(text)
     found = []
     for chipset in catalog.chipsets:
-        if re.search(rf"\b{chipset.lower()}(?:m|-|\b)", t) and chipset not in found:
+        if re.search(rf"\b{chipset.lower()}(?:m|s|-|\b)", t) and chipset not in found:
             found.append(chipset)
     # 'B650E' also matches 'B650': keep only the longer name
     return [c for c in found if not any(o != c and o.startswith(c) for o in found)]

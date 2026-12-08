@@ -15,8 +15,8 @@
 # --- CPUs ----------------------------------------------------------------------
 
 [cpu.intel]
-"Intel 6. Gen (LGA1151)" = ["i3-6100", "i3-6300", "i3-6320", "i5-6400", "i5-6500", "i5-6600",
-  "i5-6600K", "i7-6700", "i7-6700K"]
+"Intel 6. Gen (LGA1151)" = ["i3-6098P", "i3-6100", "i3-6300", "i3-6320", "i5-6400", "i5-6402P",
+  "i5-6500", "i5-6600", "i5-6600K", "i7-6700", "i7-6700K"]
 "Intel 7. Gen (LGA1151)" = ["i3-7100", "i3-7300", "i3-7320", "i3-7350K", "i5-7400", "i5-7500",
   "i5-7600", "i5-7600K", "i7-7700", "i7-7700K"]
 "Intel 8. Gen (LGA1151 v2)" = ["i3-8100", "i3-8300", "i3-8350K", "i5-8400", "i5-8500",
@@ -24,36 +24,38 @@
 "Intel 9. Gen (LGA1151 v2)" = ["i3-9100", "i3-9300", "i3-9320", "i3-9350K", "i5-9400",
   "i5-9500", "i5-9600", "i5-9600K", "i7-9700", "i7-9700K", "i9-9900", "i9-9900K", "i9-9900KS"]
 "Intel 10. Gen (LGA1200)" = ["i3-10100", "i3-10105", "i3-10300", "i3-10320", "i5-10400",
-  "i5-10500", "i5-10600", "i5-10600K", "i7-10700", "i7-10700K", "i9-10850K", "i9-10900",
+  "i5-10500", "i5-10505", "i5-10600", "i5-10600K", "i7-10700", "i7-10700K", "i9-10850K", "i9-10900",
   "i9-10900K"]
 "Intel 11. Gen (LGA1200)" = ["i5-11400", "i5-11500", "i5-11600", "i5-11600K", "i7-11700",
   "i7-11700K", "i9-11900", "i9-11900K"]
-"Intel 12. Gen (LGA1700)" = ["i3-12100", "i3-12300", "i5-12400", "i5-12500", "i5-12600",
+"Intel 12. Gen (LGA1700)" = ["i3-12100", "i3-12300", "i5-12400", "i5-12490", "i5-12500", "i5-12600",
   "i5-12600K", "i7-12700", "i7-12700K", "i9-12900", "i9-12900K", "i9-12900KS"]
-"Intel 13. Gen (LGA1700)" = ["i3-13100", "i5-13400", "i5-13500", "i5-13600", "i5-13600K",
-  "i7-13700", "i7-13700K", "i9-13900", "i9-13900K", "i9-13900KS"]
-"Intel 14. Gen (LGA1700)" = ["i3-14100", "i5-14400", "i5-14500", "i5-14600", "i5-14600K",
-  "i7-14700", "i7-14700K", "i9-14900", "i9-14900K", "i9-14900KS"]
-"Intel Core Ultra 200S (LGA1851)" = ["Ultra 5 225", "Ultra 5 235", "Ultra 5 245K",
+"Intel 13. Gen (LGA1700)" = ["i3-13100", "i5-13400", "i5-13490", "i5-13500", "i5-13600",
+  "i5-13600K", "i7-13700", "i7-13700K", "i7-13790", "i9-13900", "i9-13900K", "i9-13900KS"]
+"Intel 14. Gen (LGA1700)" = ["i3-14100", "i5-14400", "i5-14490", "i5-14500", "i5-14600",
+  "i5-14600K", "i7-14700", "i7-14700K", "i7-14790", "i9-14900", "i9-14900K", "i9-14900KS"]
+"Intel Core Ultra 200S (LGA1851)" = ["Ultra 5 225", "Ultra 5 235", "Ultra 5 245", "Ultra 5 245K",
   "Ultra 7 265", "Ultra 7 265K", "Ultra 9 285", "Ultra 9 285K"]
 
 [cpu.amd]
 "Ryzen 1000 (AM4)" = ["Ryzen 3 1200", "Ryzen 3 1300X", "Ryzen 5 1400", "Ryzen 5 1500X",
   "Ryzen 5 1600", "Ryzen 5 1600X", "Ryzen 7 1700", "Ryzen 7 1700X", "Ryzen 7 1800X"]
-"Ryzen 2000 (AM4)" = ["Ryzen 3 2200G", "Ryzen 5 2400G", "Ryzen 5 2600", "Ryzen 5 2600X",
-  "Ryzen 7 2700", "Ryzen 7 2700X"]
+"Ryzen 2000 (AM4)" = ["Ryzen 3 2200G", "Ryzen 3 2300X", "Ryzen 5 2400G", "Ryzen 5 2500X",
+  "Ryzen 5 2600", "Ryzen 5 2600X", "Ryzen 7 2700", "Ryzen 7 2700X"]
 "Ryzen 3000 (AM4)" = ["Ryzen 3 3100", "Ryzen 3 3200G", "Ryzen 3 3300X", "Ryzen 5 3400G",
   "Ryzen 5 3500", "Ryzen 5 3500X", "Ryzen 5 3600", "Ryzen 5 3600X", "Ryzen 5 3600XT",
   "Ryzen 7 3700X", "Ryzen 7 3800X", "Ryzen 7 3800XT", "Ryzen 9 3900", "Ryzen 9 3900X",
   "Ryzen 9 3900XT", "Ryzen 9 3950X"]
-"Ryzen 4000 (AM4)" = ["Ryzen 3 4100", "Ryzen 5 4500", "Ryzen 5 4600G", "Ryzen 5 4650G",
-  "Ryzen 7 4700G"]
-"Ryzen 5000 (AM4)" = ["Ryzen 3 5300G", "Ryzen 5 5500", "Ryzen 5 5500GT", "Ryzen 5 5600",
+"Ryzen 4000 (AM4)" = ["Ryzen 3 4100", "Ryzen 3 4300G", "Ryzen 3 4350G", "Ryzen 5 4500",
+  "Ryzen 5 4600G", "Ryzen 5 4650G", "Ryzen 7 4700G", "Ryzen 7 4750G"]
+"Ryzen 5000 (AM4)" = ["Ryzen 3 5300G", "Ryzen 5 5500", "Ryzen 5 5500GT", "Ryzen 5 5500X3D",
+  "Ryzen 5 5600T", "Ryzen 5 5650G", "Ryzen 7 5750G", "Ryzen 9 5900", "Ryzen 5 5600",
   "Ryzen 5 5600G", "Ryzen 5 5600GT", "Ryzen 5 5600X", "Ryzen 5 5600XT", "Ryzen 5 5600X3D",
   "Ryzen 7 5700", "Ryzen 7 5700G", "Ryzen 7 5700X", "Ryzen 7 5700X3D", "Ryzen 7 5800",
   "Ryzen 7 5800X", "Ryzen 7 5800XT", "Ryzen 7 5800X3D", "Ryzen 9 5900X", "Ryzen 9 5900XT",
   "Ryzen 9 5950X"]
-"Ryzen 7000 (AM5)" = ["Ryzen 5 7500F", "Ryzen 5 7600", "Ryzen 5 7600X", "Ryzen 7 7700",
+"Ryzen 7000 (AM5)" = ["Ryzen 5 7400F", "Ryzen 5 7500F", "Ryzen 5 7600", "Ryzen 5 7600X",
+  "Ryzen 5 7600X3D", "Ryzen 7 7700",
   "Ryzen 7 7700X", "Ryzen 7 7800X3D", "Ryzen 9 7900", "Ryzen 9 7900X", "Ryzen 9 7900X3D",
   "Ryzen 9 7950X", "Ryzen 9 7950X3D"]
 "Ryzen 8000 (AM5)" = ["Ryzen 3 8300G", "Ryzen 5 8400F", "Ryzen 5 8500G", "Ryzen 5 8600G",
@@ -64,19 +66,23 @@
 # --- GPUs ----------------------------------------------------------------------
 
 [gpu]
-amd = ["RX 570", "RX 580", "RX 590", "RX 5500 XT", "RX 5600 XT", "RX 5700", "RX 5700 XT",
+# Everything from RX 570 / GTX 1050 upwards (also the less known ones). One key per chip:
+# memory variants (GTX 1060 3/6 GB, RTX 3060 8/12 GB, RTX 2060 6/12 GB, RX 580 4/8 GB,
+# RX 580 2048SP) share the key.
+amd = ["RX 570", "RX 580", "RX 590", "RX Vega 56", "RX Vega 64", "Radeon VII",
+  "RX 5500", "RX 5500 XT", "RX 5600", "RX 5600 XT", "RX 5700", "RX 5700 XT",
   "RX 6400", "RX 6500 XT", "RX 6600", "RX 6600 XT", "RX 6650 XT", "RX 6700", "RX 6700 XT",
-  "RX 6750 XT", "RX 6800", "RX 6800 XT", "RX 6900 XT", "RX 6950 XT", "RX 7600", "RX 7600 XT",
-  "RX 7700 XT", "RX 7800 XT", "RX 7900 GRE", "RX 7900 XT", "RX 7900 XTX", "RX 9060 XT",
-  "RX 9070", "RX 9070 XT"]
+  "RX 6750 GRE", "RX 6750 XT", "RX 6800", "RX 6800 XT", "RX 6900 XT", "RX 6950 XT",
+  "RX 7600", "RX 7600 XT", "RX 7650 GRE", "RX 7700", "RX 7700 XT", "RX 7800 XT", "RX 7900 GRE",
+  "RX 7900 XT", "RX 7900 XTX", "RX 9060", "RX 9060 XT", "RX 9070", "RX 9070 GRE", "RX 9070 XT"]
 nvidia = ["GT 1030", "GTX 1050", "GTX 1050 Ti", "GTX 1060", "GTX 1070", "GTX 1070 Ti",
-  "GTX 1080", "GTX 1080 Ti", "GTX 1630", "GTX 1650", "GTX 1650 Super", "GTX 1660",
-  "GTX 1660 Super", "GTX 1660 Ti", "RTX 2060", "RTX 2060 Super", "RTX 2070", "RTX 2070 Super",
-  "RTX 2080", "RTX 2080 Super", "RTX 2080 Ti", "RTX 3050", "RTX 3060", "RTX 3060 Ti",
-  "RTX 3070", "RTX 3070 Ti", "RTX 3080", "RTX 3080 Ti", "RTX 3090", "RTX 3090 Ti", "RTX 4060",
-  "RTX 4060 Ti", "RTX 4070", "RTX 4070 Super", "RTX 4070 Ti", "RTX 4070 Ti Super", "RTX 4080",
-  "RTX 4080 Super", "RTX 4090", "RTX 5050", "RTX 5060", "RTX 5060 Ti", "RTX 5070",
-  "RTX 5070 Ti", "RTX 5080", "RTX 5090"]
+  "GTX 1080", "GTX 1080 Ti", "TITAN X", "TITAN Xp", "GTX 1630", "GTX 1650", "GTX 1650 Super",
+  "GTX 1660", "GTX 1660 Super", "GTX 1660 Ti", "RTX 2060", "RTX 2060 Super", "RTX 2070",
+  "RTX 2070 Super", "RTX 2080", "RTX 2080 Super", "RTX 2080 Ti", "TITAN RTX", "RTX 3050",
+  "RTX 3060", "RTX 3060 Ti", "RTX 3070", "RTX 3070 Ti", "RTX 3080", "RTX 3080 Ti", "RTX 3090",
+  "RTX 3090 Ti", "RTX 4060", "RTX 4060 Ti", "RTX 4070", "RTX 4070 Super", "RTX 4070 Ti",
+  "RTX 4070 Ti Super", "RTX 4080", "RTX 4080 Super", "RTX 4090", "RTX 5050", "RTX 5060",
+  "RTX 5060 Ti", "RTX 5070", "RTX 5070 Ti", "RTX 5080", "RTX 5090"]
 
 # --- Mainboards (by chipset) -----------------------------------------------------
 # cpus: the CPU groups above that run on these chipsets. note: what to check.

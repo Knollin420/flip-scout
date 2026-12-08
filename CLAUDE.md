@@ -171,6 +171,16 @@ Code, Commits und README auf Englisch.
 - Cookie NICHT wachhalten (Besitzer 08.12.). Beim Erneuern auf doppeltes Einfügen achten
   (zwei `BBX_JSESSIONID`: die spätere gilt).
 
+## Hardware-Suchen (Besitzer 08.12.2026, Vinted + willhaben, „ganz normale Suchen“)
+
+- NVIDIA (`gpu`): 1080 Ti 100, 3060 199, 3060 Ti 230, 3070 260, 3080 350, 4060 300, 4060 Ti 300,
+  4070 450. AMD (`gpu_amd`, kein Suchwort mehr): 5700 90, 5700 XT 130, 6600 130, 6700 200,
+  6700 XT 220, 6800 300, 6800 XT 350, 6900 XT 400. Varianten (Ti/Super/XT/GRE) = eigene Modelle.
+- Ryzen 7 7800X3D 200 im Profil `ryzen` (eigener Schlüssel vor „Ryzen X3D“ 130).
+- SSD (NVMe/SATA, intern) bis 50 €: nur willhaben (`ssd`, interne Festplatten 5869).
+- In ca. 2 Wochen (Desktop-PC-Suche mit Bauchgefühl-Preisen + Gewichten) alle Preise neu besprechen;
+  wo unsicher: günstigste 5 % laut Log, ggf. etwas abziehen.
+
 ## Pausierte Vinted-Suchen (Besitzer-Entscheidung 04.12.2026)
 
 - Auf Vinted pausiert: iPhone, Google Pixel, Nothing Phone (3), MacBook ab 2020, Nintendo

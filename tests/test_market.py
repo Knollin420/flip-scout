@@ -31,6 +31,11 @@ CATALOG = load_catalog(Path(__file__).resolve().parent.parent / "components.toml
         ("Ryzen 5600X tray", ["Ryzen 5 5600X"]),
         ("Ryzen 5 1600 AF", ["Ryzen 5 1600"]),
         ("Core Ultra 7 265K", ["Ultra 7 265K"]),
+        ("Intel i5-10400F boxed", ["i5-10400"]),
+        ("i5 13400F", ["i5-13400"]),
+        ("Ryzen 5 4600G", ["Ryzen 5 4600G"]),
+        ("Ryzen 5 5600T", ["Ryzen 5 5600T"]),
+        ("Ryzen 3 4300GE", ["Ryzen 3 4300G"]),
         ("Laptop i5-8250U", []),  # mobile CPU: not in the catalog
         ("i5-4570 alt", []),  # 4th gen: too old
         ("AMD Ryzen 5 5500U", []),
@@ -51,6 +56,13 @@ def test_cpus(text, keys):
         ("RX 7900 XTX", ["RX 7900 XTX"]),
         ("Geforce 1080 Ti", ["GTX 1080 Ti"]),
         ("RX 560 4GB", []),  # below RX 570
+        ("Sapphire RX 6950 XT Nitro+", ["RX 6950 XT"]),
+        ("XFX RX 6750 GRE 10GB", ["RX 6750 GRE"]),
+        ("Gigabyte RTX 2060 Super", ["RTX 2060 Super"]),
+        ("Sapphire Vega 56 Pulse", ["RX Vega 56"]),
+        ("AMD Radeon VII 16GB", ["Radeon VII"]),
+        ("NVIDIA TITAN Xp", ["TITAN Xp"]),
+        ("RX 9060 8GB", ["RX 9060"]),
         ("GTX 970", []),  # before the 1000 generation
     ],
 )
@@ -62,6 +74,7 @@ def test_chipsets_ssd_ram():
     assert find_chipsets("Asus Prime X470-Pro", CATALOG) == ["X470"]
     assert find_chipsets("MSI B550M Mortar", CATALOG) == ["B550"]
     assert find_chipsets("ROG Strix B650E-F", CATALOG) == ["B650E"]
+    assert find_chipsets("MSI MPG X570S Edge", CATALOG) == ["X570"]
     assert find_ssds("Samsung 970 EVO Plus 1TB NVMe", CATALOG) == ["SSD NVMe 1000 GB"]
     assert find_ssds("Crucial MX500 500GB SSD", CATALOG) == ["SSD SATA 500 GB"]
     assert find_ssds("WD Blue 1TB HDD", CATALOG) == []
@@ -273,3 +286,18 @@ def test_question_texts(repo_config):
     )
     assert question_text(s.willhaben_question, s.willhaben_questions, "", []) == ""
     assert s.willhaben_no_interest.startswith("Ah okay, vielen dank für die Antwort")
+
+
+def test_owner_gpu_limits_in_profiles(repo_config):
+    from flip_scout.rules import title_problem
+
+    nv, amd = repo_config.profiles["gpu"], repo_config.profiles["gpu_amd"]
+    assert title_problem(nv, "MSI RTX 3070 Ti Gaming", 200)  # Ti is not wanted
+    assert title_problem(nv, "RTX 3070 Founders", 280)  # over 260
+    assert not title_problem(nv, "RTX 3070 Founders", 250)
+    assert not title_problem(nv, "Palit RTX 4060 Ti 16GB", 290)  # 16 GB is still a 4060 Ti
+    assert title_problem(amd, "Sapphire RX 6700 XT Pulse", 250)  # over 220
+    assert not title_problem(amd, "Sapphire RX 6700 XT Pulse", 210)
+    assert title_problem(amd, "RX 6650 XT", 100)  # other model
+    assert repo_config.profiles["ryzen"].max_prices["Ryzen 7 7800X3D"] == 200
+    assert repo_config.profiles["ssd"].max_prices == {"SSD (NVMe oder SATA)": 50}
