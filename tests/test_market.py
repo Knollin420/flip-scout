@@ -65,6 +65,10 @@ def test_chipsets_ssd_ram():
     assert find_ssds("Samsung 970 EVO Plus 1TB NVMe", CATALOG) == ["SSD NVMe 1000 GB"]
     assert find_ssds("Crucial MX500 500GB SSD", CATALOG) == ["SSD SATA 500 GB"]
     assert find_ssds("WD Blue 1TB HDD", CATALOG) == []
+    row = market_row(item(9, "WD Blue SSD 500GB M.2 2280", 30, "5869"), CATALOG, 0)
+    assert row["kind"] == "storage" and json.loads(row["components"]) == {
+        "ssd": ["SSD NVMe 500 GB"]
+    }
     assert find_ram("Corsair Vengeance 2x8GB DDR4 3200") == ["DDR4 16 GB"]
     assert find_ram("32GB DDR5 6000") == ["DDR5 32 GB"]
     assert find_ram("Ripjaws V 32GB DDR4, nicht für DDR5-Boards") == []

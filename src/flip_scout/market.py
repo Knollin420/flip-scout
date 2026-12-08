@@ -25,6 +25,7 @@ KINDS = {
     "5885": "mainboard",
     "5887": "ram",
     "5883": "storage",
+    "5869": "storage",  # Festplatten / Speicherkarten -> interne Festplatten (SSDs)
     "5886": "psu",
     "5881": "case",
     "5884": "cooling",

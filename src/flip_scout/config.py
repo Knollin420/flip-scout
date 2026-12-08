@@ -44,6 +44,8 @@ class Settings:
         default_factory=lambda: [
             "computer-tablets/pc-komponenten-5878",
             "computer-tablets/pcs-5833",
+            # SSDs are not in PC-Komponenten but in "Festplatten / Speicherkarten"
+            "computer-tablets/festplatten-speicherkarten/interne-festplatten-5869",
         ]
     )
     market_rows: int = 100  # newest listings per path and scan
