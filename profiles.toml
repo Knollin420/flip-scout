@@ -143,6 +143,7 @@ title_skip_models = ["iPhone 3G", "iPhone 4", "iPhone 5", "iPhone 6", "iPhone 7"
 [profile.iphone_defekt.max_prices]
 # Varianten, die nicht extra genannt wurden, haben den Preis des nächsten Modells
 # 18.11.2026: 12er-Reihe 40 €, 14er-Reihe max. 129 €, 16e unter 250 €
+# 08.12.2026: 15 Pro 250 €, 16 300 €, 16 Pro 350 € (Plus/Pro Max jeweils mit)
 "iPhone 11" = 30
 "iPhone 11 Pro" = 30
 "iPhone 11 Pro Max" = 30
@@ -160,13 +161,13 @@ title_skip_models = ["iPhone 3G", "iPhone 4", "iPhone 5", "iPhone 6", "iPhone 7"
 "iPhone 14 Pro Max" = 129
 "iPhone 15" = 240
 "iPhone 15 Plus" = 240
-"iPhone 15 Pro" = 300
-"iPhone 15 Pro Max" = 300
-"iPhone 16" = 350
-"iPhone 16 Plus" = 350
+"iPhone 15 Pro" = 250
+"iPhone 15 Pro Max" = 250
+"iPhone 16" = 300
+"iPhone 16 Plus" = 300
 "iPhone 16e" = 249
-"iPhone 16 Pro" = 400
-"iPhone 16 Pro Max" = 400
+"iPhone 16 Pro" = 350
+"iPhone 16 Pro Max" = 350
 "iPhone 17" = 400
 "iPhone 17 Pro" = 400
 "iPhone 17 Pro Max" = 400
