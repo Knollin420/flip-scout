@@ -136,17 +136,19 @@ def wh_item(n, price, private=True, name="Alexander"):
     return item
 
 
-def test_willhaben_price_factor_and_offer_message(env, store, cfg):
+def test_willhaben_hits_are_negotiated_first(env, store, cfg):
     pipe, vinted, notifier, _, _ = wh_env(env, store, cfg)
     pipe.run_once()
     assert vinted.calls[0][3] == 216  # 180 € * 1.2 (Vinted-style limit, ignored by willhaben)
     vinted.results[""] = [wh_item(1, 80), wh_item(2, 105), wh_item(3, 110)]
-    assert pipe.run_once().hits == 2  # 80 and 105 (<= 90 * 1.2 = 108), not 110
+    pipe.run_once()  # 80 and 105 (<= 90 * 1.2 = 108), not 110
     (ad1, t1), (ad2, t2) = pipe.messenger.sent
-    assert ad1 == 1 and "großes Interesse" in t1 and "herunterzugehen" not in t1
+    assert ad1 == 1 and "großes Interesse" in t1 and "herunterzugehen" not in t1  # available?
     assert ad2 == 2 and "auf 80 € herunterzugehen" in t2  # 105 - 20 % = 84 -> 80
-    assert "Über deinem Limit von 90 € – Nachricht schlägt 80 € vor" in notifier.hits[1]
-    assert any("Nachricht an Alexander gesendet" in t for t in notifier.texts)
+    assert notifier.hits == []  # owner 09.12.: nothing before the seller has answered
+    deal = json.loads(store.get("wh_deal:2"))
+    assert (deal["kind"], deal["proposal"], deal["limit"]) == ("offer", 80, 90)
+    assert json.loads(store.get("wh_deal:1"))["kind"] == "available"
 
 
 def test_no_message_for_dealers_twice_or_over_daily_limit(env, store, cfg):
@@ -160,15 +162,17 @@ def test_no_message_for_dealers_twice_or_over_daily_limit(env, store, cfg):
     ]
     pipe.run_once()
     assert [a for a, _ in pipe.messenger.sent] == [2, 3]  # dealer skipped, daily limit 2
-    assert any("Tageslimit" in t for t in notifier.texts)
+    # no message possible (daily limit): reported right away with the reason
+    assert len(notifier.hits) == 1 and "Nicht verhandelt: Tageslimit" in notifier.hits[0]
 
 
 def test_messages_can_be_switched_off(env, store, cfg):
-    pipe, vinted, _, _, _ = wh_env(env, store, cfg)
+    pipe, vinted, notifier, _, _ = wh_env(env, store, cfg)
     store.set("wh_auto_message", "0")
     pipe.run_once()
     vinted.results[""] = [wh_item(1, 50)]
     assert pipe.run_once().hits == 1 and pipe.messenger.sent == []
+    assert "Nicht verhandelt: Nachrichten sind aus" in notifier.hits[0]
 
 
 def test_willhaben_runs_every_three_minutes_even_for_fast_profiles(env, store, cfg):

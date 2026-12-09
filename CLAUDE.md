@@ -168,6 +168,18 @@ Code, Commits und README auf Englisch.
   Tageslimit, `/nachrichten aus` schaltet auch die Fragen ab. Gesendet wird wie die erste
   Nachricht über `sendrequest` (die Webseite antwortet im Chat per WebSocket – nicht
   nachgebaut). Auf Vinted keine Nachrichten (Login, ToS).
+- Erst verhandeln, dann melden (Besitzer 09.12.2026, NUR willhaben): Treffer gehen nicht sofort
+  nach Telegram. Preis ≤ Limit → Bot fragt nur „noch verfügbar?“ (`willhaben_message`); Preis über
+  Limit → Preisvorschlag −20 % (`willhaben_message_offer`). Antwort: KI liest nur Daten
+  (`AIChecker.parse_reply`), `rules.deal_outcome` entscheidet: angenommen / Gegenangebot ≤ Limit /
+  verfügbar → Telegram mit „🤝 …“; Ablehnung oder Gegenangebot > Limit → `willhaben_no_interest`;
+  verkauft → still; unklar → auf weitere Antwort warten (48 h). Offen in `kv` `wh_deal:<ad_id>`.
+  Kann der Bot nicht schreiben (Nachrichten aus, Tageslimit, Login) → sofort melden mit
+  „✉️ Nicht verhandelt: Grund“. Vinted/Kleinanzeigen melden weiter sofort.
+- Nachfragen bei unklarer CPU/RAM: gute Antwort → Verhandlung starten („Danke für die Antwort!“),
+  unklare Antwort → NICHT melden (Besitzer 09.12.).
+- Laptop/Mini-PC: DDR3/DDR2 in der Beschreibung = raus, `model_research` an (Modellnummer im Web).
+  MacBook ab 2020: 15 Zoll, DDR3 und alte Baujahre im Text = raus.
 - Cookie NICHT wachhalten (Besitzer 08.12.). Beim Erneuern auf doppeltes Einfügen achten
   (zwei `BBX_JSESSIONID`: die spätere gilt).
 
@@ -177,7 +189,8 @@ Code, Commits und README auf Englisch.
   4070 450. AMD (`gpu_amd`, kein Suchwort mehr): 5700 90, 5700 XT 130, 6600 130, 6700 200,
   6700 XT 220, 6800 300, 6800 XT 350, 6900 XT 400. Varianten (Ti/Super/XT/GRE) = eigene Modelle.
 - Ryzen 7 7800X3D 200 im Profil `ryzen` (eigener Schlüssel vor „Ryzen X3D“ 130).
-- SSD (NVMe/SATA, intern) bis 50 €: nur willhaben (`ssd`, interne Festplatten 5869).
+- SSD (NVMe/SATA, intern) ab 960 GB bis 50 €: nur willhaben (`ssd`, interne Festplatten 5869);
+  kleinere/unklare Größe nie melden (`min_capacity_gb`, kostenlose Titelprüfung + KI).
 - In ca. 2 Wochen (Desktop-PC-Suche mit Bauchgefühl-Preisen + Gewichten) alle Preise neu besprechen;
   wo unsicher: günstigste 5 % laut Log, ggf. etwas abziehen.
 

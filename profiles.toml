@@ -51,7 +51,7 @@ willhaben_price_factor = 1.2          # Preisgrenzen +20 %; darüber verhandelt 
 willhaben_haggle_percent = 20         #   Vorschlag = Angebotspreis −20 %,
 willhaben_haggle_max = 50             #   höchstens 50 € weniger, nie über deinem Limit (auf 5 € abgerundet)
 willhaben_auto_message = true         # automatische Nachricht nach jedem willhaben-Treffer
-willhaben_max_messages_per_day = 20   # Sicherheitsgrenze
+willhaben_max_messages_per_day = 100  # Sicherheitsgrenze (Besitzer 09.12.2026: 100)
 willhaben_message = """Hallo {name},
 ich hätte großes Interesse. Ich wohne auch in der Nähe könnte es also Zeitnah abholen. Wäre das heute oder morgen noch möglich?
 vg,
@@ -227,15 +227,20 @@ title_skip_models = ["Phone 1", "Phone 2", "Phone 2a", "Phone 3a", "CMF Phone"]
 label = "MacBook ab 2020"
 emoji = "💻"
 # Modelle, die im Titel klar als älter als 2020 erkennbar sind, kostenlos aussortieren
-exclude = ["2008", "2009", "2010", "2011", "2012", "2013", "2014", "2015", "2016", "2017", "2018", "2019"]
-exclude_desc = ["ich suche", "nur tausch"]
+exclude = ["2008", "2009", "2010", "2011", "2012", "2013", "2014", "2015", "2016", "2017", "2018", "2019",
+  "15\"", "15 zoll", "15,4", "15.4", "retina 15", "ddr3"]
+exclude_desc = ["ich suche", "nur tausch", "ddr3", "15,4 zoll", "mitte 2015", "mid 2015", "late 2013", "ende 2013"]
 ai_check = """Ein Apple MacBook (Air oder Pro) als komplettes Gerät, Zustand egal, auch defekt.
 Nur Modelle, die 2020 oder später erschienen sind: MacBook Air 2020 (Intel, A2179) und alle mit
 Apple-Chip (M1 bis M5), MacBook Pro 13 Zoll 2020 (Intel, A2251/A2289) und neuer.
 Titel sind oft ungenau: Bestimme Modell und Baujahr vor allem aus Beschreibung und Fotos
 (z.B. 'Über diesen Mac', Modellnummer A#### auf der Unterseite, Chip-Angabe).
 Achtung, ältere Modelle sehen gleich aus: A1932 (Air 2018/2019) und A2141 (Pro 16 Zoll 2019)
-und A2159 (Pro 13 Zoll 2019) sind ZU ALT. Ist das Baujahr nicht erkennbar: modell_key 'keins'.
+und A2159 (Pro 13 Zoll 2019) sind ZU ALT. Ein MacBook Pro mit 15 Zoll ist IMMER vor 2020 (das letzte
+erschien 2019). Intel-Taktraten der 2020er Modelle: Air 2020 1,1–1,2 GHz, Pro 13 2020 1,4/2,0/2,3 GHz –
+andere Angaben (z.B. i7 2,2/2,5/2,8 GHz, i5 2,7 GHz) und DDR3 bedeuten ein älteres Modell. Erkennbar
+alt auf den Fotos: breiter Bildschirmrand mit 'MacBook Pro'-Schriftzug unten, MagSafe-Anschluss,
+USB-A, schmales Trackpad. Ist das Baujahr nicht sicher erkennbar: modell_key 'keins'.
 Kein Zubehör, keine Einzelteile, keine Suchanzeige."""
 ok_defects = []
 no_go = []
@@ -410,7 +415,8 @@ ask_seller = true             # willhaben: CPU auch nach allen Fotos unklar -> V
 full_photo_check = true       # CPU unklar: KI prüft ALLE Fotos (Aufkleber, Typenschild, Systeminfo)
 exclude = ["defekt", "kaputt", "bastler", "für teile", "imac", "celeron", "pentium", "atom",
            "athlon", "core 2", "core2"]
-exclude_desc = ["ich suche", "nur tausch"]
+exclude_desc = ["ich suche", "nur tausch", "ddr3", "ddr2"]
+model_research = true         # Modellnummer in der Anzeige: CPU im Web nachschlagen
 ai_check = """Ein funktionsfähiger Mini-PC (sehr kleines Gehäuse, etwa Buchgröße): z.B. Intel NUC,
 Lenovo ThinkCentre Tiny, HP EliteDesk/ProDesk Mini, Dell OptiPlex Micro, Beelink, Minisforum,
 GMKtec, Trigkey. Kein Tower, kein SFF-Desktop, kein Laptop. RAM und SSD dürfen fehlen, das ist
@@ -436,7 +442,8 @@ exclude = ["für teile", "chromebook", "chrome book", "mediatek", "snapdragon", 
            "pentium", "atom", "athlon", "core 2", "core2",
            "i3-2", "i3-3", "i3-4", "i3-5", "i3-6", "i3-7", "i3-8", "i3-10",
            "i5-2", "i5-3", "i5-4", "i5-5", "i5-6", "i5-7", "i7-2", "i7-3", "i7-4", "i7-5", "i7-6", "i7-7"]
-exclude_desc = ["ich suche", "nur tausch", "chromebook", "chrome os", "chromeos"]
+exclude_desc = ["ich suche", "nur tausch", "chromebook", "chrome os", "chromeos", "ddr3", "ddr2"]
+model_research = true         # Modellnummer in der Anzeige (z.B. Acer E5-574G): CPU im Web nachschlagen
 ai_check = """Ein funktionsfähiger Laptop/Notebook mit Windows oder Linux (alle Marken), KEIN
 Chromebook und kein Tablet ohne Tastatur. RAM, SSD, Akku-Zustand und Ladegerät sind egal: RAM oder
 SSD dürfen fehlen, das ist KEIN Defekt. Ein kaputtes Display (gesprungen, Streifen, kein Bild am
@@ -600,20 +607,23 @@ check_icloud = true           # nur eine iCloud-Sperre schließt aus
 "MacBook Pro mit Apple-Chip" = 350
 
 [profile.ssd]
-label = "SSD bis 50 €"
+label = "SSD ab 960 GB bis 50 €"
 emoji = "💾"
+min_capacity_gb = 960         # kostenlos: nennt der Titel nur kleinere Größen -> gar nicht prüfen
 require_any = ["ssd", "nvme", "m.2", "m2", "msata"]
 exclude = ["defekt", "kaputt", "hdd", "extern", "portable", "usb-stick", "usb stick", "speicherkarte",
   "gehäuse für", "adapter", "nur ovp", "leere ovp"]
 exclude_desc = ["ich suche", "nur tausch"]
-ai_check = """Eine einzelne, funktionsfähige interne SSD: 2,5-Zoll-SATA-SSD, mSATA, M.2 SATA oder M.2 NVMe
-(Hersteller und Größe egal). modell_key: 'SSD (NVMe oder SATA)', wenn es eine solche SSD ist, sonst
-'keins'. passt = 'nein' bei Festplatten (HDD), externen/portablen SSDs mit USB, USB-Sticks,
-Speicherkarten, Gehäusen/Adaptern, kompletten Laptops/PCs und Suchanzeigen. Ein Set aus mehreren SSDs
-ist okay (Stückzahl ins Feld modell schreiben)."""
+ai_check = """Eine einzelne, funktionsfähige interne SSD mit MINDESTENS 960 GB: 2,5-Zoll-SATA-SSD, mSATA,
+M.2 SATA oder M.2 NVMe (Hersteller egal). modell_key: 'SSD ab 960 GB', wenn es eine solche SSD mit
+960 GB, 1 TB oder mehr ist. Kleiner (z.B. 120, 240, 256, 480, 500, 512 GB): modell_key 'keins'.
+Ist die Größe aus dem Text nicht klar: passt = 'unklar' und modell_key 'keins' (dann auf den Fotos
+das Etikett der SSD lesen). passt = 'nein' bei Festplatten (HDD), externen/portablen USB-SSDs,
+USB-Sticks, Speicherkarten, Gehäusen/Adaptern, kompletten Laptops/PCs und Suchanzeigen. Mehrere SSDs
+in einem Angebot: zählt, wenn jede mindestens 960 GB hat (Stückzahl ins Feld modell)."""
 ok_defects = []
 no_go = ["defekt, fehlerhaft oder schlechter Gesundheitszustand laut Anzeige"]
 check_icloud = false
 
 [profile.ssd.max_prices]
-"SSD (NVMe oder SATA)" = 50
+"SSD ab 960 GB" = 50

@@ -184,6 +184,8 @@ class Profile:
     # willhaben: still unclear after all photos -> ask the seller (willhaben_question) and
     # decide on the answer (Telegram or willhaben_no_interest)
     ask_seller: bool = False
+    # Storage: free title check, every capacity named in the title below this -> skip
+    min_capacity_gb: int = 0
 
     def __post_init__(self) -> None:
         if not self.label:

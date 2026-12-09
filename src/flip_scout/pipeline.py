@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import random
+import re
 import time
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -25,8 +26,10 @@ from .rules import (
     RAM_UNKNOWN,
     UNKNOWN_PROBLEMS,
     Decision,
+    capacity_problem,
     cpu_check_problem,
     cpu_variant_problem,
+    deal_outcome,
     decide,
     find_phrase,
     find_word,
@@ -336,6 +339,7 @@ class Pipeline:
             or size_problem(profile, item.size)
             or units_problem(profile, item.title)
             or title_cpu_problem(profile, item.title)
+            or capacity_problem(profile, item.title)
         )
         if problem:
             return self._skip(search, item, problem)
@@ -624,17 +628,10 @@ class Pipeline:
         sure: bool = True,
         auto_message: bool = True,
     ) -> bool:
-        limit = None
+        limit = proposal = None
         if item.source == "willhaben":
-            o_profile, o_search = self._original
-            limit = original_limit(o_profile, o_search, ai_data, item.title)
-            if limit is not None and item.price > limit:
-                proposal = haggle_offer(
-                    item.price,
-                    limit,
-                    self.cfg.settings.willhaben_haggle_percent,
-                    self.cfg.settings.willhaben_haggle_max,
-                )
+            limit, proposal = self._deal_terms(item, ai_data)
+            if proposal is not None:
                 fixed = fixed_price_word(
                     f"{item.title}\n{item.description}",
                     self.cfg.settings.willhaben_fixed_price_words,
@@ -643,16 +640,22 @@ class Pipeline:
                     return self._skip(
                         search, item, f"über deinem Limit {limit:g} € und Festpreis ({fixed!r})"
                     )
-                hint = (
-                    f"Nachricht schlägt {proposal:g} € vor"
-                    if auto_message
-                    else f"Vorschlag: {proposal:g} €"
-                )
-                warnings = [*warnings, f"💬 Über deinem Limit von {limit:g} € – {hint}"]
-        text = format_hit(search, profile, item, ai_data, warnings)
         if self._collect is not None:  # cheapest scan: collect, report later in price order
-            self._collect.append((item, text))
+            extra = [f"💬 Über deinem Limit von {limit:g} €"] if proposal is not None else []
+            self._collect.append(
+                (item, format_hit(search, profile, item, ai_data, warnings + extra))
+            )
             return True
+        if item.source == "willhaben" and auto_message:
+            # Owner's rule (09.12.2026): willhaben offers are only reported after the bot has
+            # asked the seller (availability, or a price proposal above the limit) and the
+            # answer fits. Without a possible message: reported right away with the reason.
+            if self._start_deal(search, item, ai_data, warnings, limit, proposal, sure):
+                return True
+            warnings = [*warnings, f"✉️ Nicht verhandelt: {self._deal_reason}"]
+            if proposal is not None:
+                warnings.append(f"💬 Über deinem Limit von {limit:g} € – Vorschlag: {proposal:g} €")
+        text = format_hit(search, profile, item, ai_data, warnings)
         photos = self._photos(item, count=3)
         # The link to the listing is at the end of the text; only the pause button here.
         buttons = [[{"text": "⏸ Suche pausieren", "callback_data": f"hp:{search.id}"}]]
@@ -666,8 +669,6 @@ class Pipeline:
         log.info(
             "[%s] ✓ TREFFER %s (%.0f €) %s", search.name, item.title[:60], item.price, item.url
         )
-        if item.source == "willhaben" and auto_message:
-            self._auto_message(search, item, limit, sure)
         return True
 
     # --- one-off scan: the cheapest current listings that fit ---------------
@@ -849,6 +850,179 @@ class Pipeline:
             < s.willhaben_max_messages_per_day
         )
 
+    # --- willhaben: negotiate first, report after the answer -------------------
+
+    _deal_reason = ""
+
+    def _deal_terms(self, item: Item, ai_data: dict | None) -> tuple[float | None, float | None]:
+        """(owner's limit, price proposal if the asking price is above the limit)."""
+        o_profile, o_search = self._original
+        limit = original_limit(o_profile, o_search, ai_data, item.title)
+        if limit is None or item.price <= limit:
+            return limit, None
+        s = self.cfg.settings
+        return limit, haggle_offer(
+            item.price, limit, s.willhaben_haggle_percent, s.willhaben_haggle_max
+        )
+
+    def _start_deal(
+        self,
+        search: Search,
+        item: Item,
+        ai_data: dict | None,
+        warnings: list[str],
+        limit: float | None,
+        proposal: float | None,
+        sure: bool = True,
+        followup: bool = False,
+    ) -> bool:
+        """Sends the availability question (price within the limit) or the price proposal
+        (above it) and remembers the listing; the answer decides (check_seller_answers).
+        False (reason in self._deal_reason) if no message is possible."""
+        s = self.cfg.settings
+        reason = ""
+        if not (self.messenger and s.willhaben_auto_message):
+            reason = "automatische Nachrichten sind nicht eingerichtet"
+        elif self.store.get("wh_auto_message") == "0":
+            reason = "Nachrichten sind aus (/nachrichten an)"
+        elif item.private is not True:
+            reason = "keine Privatanzeige"
+        elif not followup and self.store.get(f"wh_msg:{item.id}"):
+            reason = "diese Anzeige wurde schon angeschrieben"
+        elif self.store.stats(self.today).get("wh_messages", 0) >= s.willhaben_max_messages_per_day:
+            reason = f"Tageslimit von {s.willhaben_max_messages_per_day} Nachrichten erreicht"
+        self._deal_reason = reason
+        if reason:
+            return False
+        text, offer = message_text(
+            s.willhaben_message,
+            s.willhaben_message_offer,
+            item.seller_name,
+            item.price,
+            limit,
+            s.willhaben_haggle_percent,
+            s.willhaben_haggle_max,
+        )
+        if followup:  # second message after an answer to our question
+            text = re.sub(r"^Hallo[^\n]*\n", "Danke für die Antwort!\n", text)
+        if not text or not self._wh_send(item.id, item.url, text):
+            self._deal_reason = "Nachricht konnte nicht gesendet werden"
+            return False
+        since = datetime.fromtimestamp(self.now(), UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        self.store.set(f"wh_msg:{item.id}", str(self.now()))
+        self.store.set(
+            f"wh_deal:{item.id}",
+            json.dumps(
+                {
+                    "search_id": search.id,
+                    "kind": "offer" if offer is not None else "available",
+                    "asking": item.price,
+                    "proposal": offer,
+                    "limit": limit,
+                    "sure": sure,
+                    "since": since,
+                    "asked_ts": self.now(),
+                    "message": text,
+                    "seen": 0,
+                    "ai": ai_data,
+                    "warnings": warnings,
+                    "item": self._item_snapshot(item),
+                },
+                ensure_ascii=False,
+            ),
+        )
+        what = f"Preisvorschlag {offer:g} €" if offer is not None else "noch verfügbar?"
+        log.info(
+            "[%s] 🤝 %s angeschrieben (%s): %s",
+            search.name,
+            item.seller_name or "?",
+            what,
+            item.title[:60],
+        )
+        return True
+
+    @staticmethod
+    def _item_snapshot(item: Item) -> dict:
+        return {
+            "id": item.id,
+            "title": item.title,
+            "price": item.price,
+            "url": item.url,
+            "photo_urls": item.photo_urls[:12],
+            "description": item.description,
+            "location": item.location,
+            "seller_name": item.seller_name,
+            "private": item.private,
+            "source": item.source,
+        }
+
+    def _handle_deal_reply(self, key: str, deal: dict, replies: list[str]) -> bool:
+        """Returns True when the deal is finished (reported, declined or gone)."""
+        if len(replies) <= deal.get("seen", 0):
+            return False  # nothing new since the last unclear answer
+        search = self.store.get_search(deal["search_id"])
+        if search is None or self.ai is None:
+            return True
+        resp = self._ai_reply(deal["message"], replies, deal["asking"])
+        if resp is None:
+            return False
+        reply = resp.data
+        outcome, price = deal_outcome(
+            deal["kind"], reply, deal["asking"], deal["proposal"], deal["limit"]
+        )
+        item = Item(**deal["item"])
+        answer = " / ".join(replies)
+        quoted = answer if len(answer) <= 300 else answer[:297] + "…"
+        log.info(
+            "[%s] Antwort zu %s: %s (%s)",
+            search.name,
+            item.id,
+            outcome,
+            reply.get("zusammenfassung", ""),
+        )
+        if outcome == "warten":
+            deal["seen"] = len(replies)
+            self.store.set(key, json.dumps(deal, ensure_ascii=False))
+            return False
+        if outcome == "absagen":
+            if self.cfg.settings.willhaben_no_interest:
+                self._wh_send(item.id, item.url, self.cfg.settings.willhaben_no_interest)
+            return True
+        if outcome == "vorbei":
+            return True
+        if deal["kind"] == "offer" and price == deal["proposal"]:
+            result = f"🤝 Verkäufer nimmt deinen Vorschlag an: {price:g} €"
+        elif deal["kind"] == "offer" or price != deal["asking"]:
+            result = f"🤝 Gegenangebot des Verkäufers: {price:g} € (dein Limit {deal['limit']:g} €)"
+        else:
+            result = f"🤝 Noch verfügbar zum Anzeigenpreis {price:g} €"
+        notes = [result, f"💬 {item.seller_name or 'Verkäufer'}: „{quoted}“", *deal["warnings"]]
+        self._original = (self.cfg.profile(search.profile), search)
+        profile, view = self.source_view(*self._original)
+        self._deliver(
+            view,
+            profile,
+            item,
+            deal.get("ai"),
+            notes,
+            sure=deal.get("sure", True),
+            auto_message=False,
+        )
+        return True
+
+    def _ai_reply(self, message: str, replies: list[str], asking: float):
+        try:
+            resp = self.ai.parse_reply(message, replies, asking)
+        except (AIRetryLater, AIUnavailable) as exc:
+            self._credit_alert(exc)
+            log.info("Antwort nicht auswertbar: %s", exc)
+            return None
+        finally:
+            self._count("ai_calls")
+        self._count("tokens_in", resp.input_tokens)
+        self._count("tokens_out", resp.output_tokens)
+        return resp
+
     # --- willhaben: ask the seller about what stayed unclear -------------------
 
     QUESTION_TOPICS = {CPU_UNKNOWN: ["cpu"], RAM_UNKNOWN: ["ram"]}
@@ -857,7 +1031,8 @@ class Pipeline:
         self, search: Search, profile: Profile, item: Item, ai_data: dict | None, text: str
     ) -> bool:
         """Still unclear after all photos (CPU / RAM type): ask the seller on willhaben and
-        remember the listing; the answer decides later (check_seller_answers)."""
+        remember the listing; the answer decides later (check_seller_answers): fits ->
+        negotiate (_start_deal), unclear -> dropped, clearly not wanted -> polite no."""
         s = self.cfg.settings
         if not (profile.ask_seller and item.source == "willhaben" and ai_data):
             return False
@@ -906,11 +1081,10 @@ class Pipeline:
         return True
 
     def check_seller_answers(self) -> int:
-        """Reads the willhaben inbox for answers to our questions. Good answer -> Telegram
-        (the owner writes on himself); clearly not wanted -> willhaben_no_interest; still
-        unclear -> Telegram with a hint. No answer after willhaben_answer_wait_hours:
-        forgotten. Returns the number of answers handled."""
-        pending = self.store.kv_prefix("wh_ask:")
+        """Reads the willhaben inbox for answers to our messages (questions about unclear
+        CPU/RAM and deals). No answer after willhaben_answer_wait_hours: forgotten.
+        Returns the number of finished conversations."""
+        pending = {**self.store.kv_prefix("wh_ask:"), **self.store.kv_prefix("wh_deal:")}
         if not pending or not self.messenger:
             return 0
         try:
@@ -924,25 +1098,30 @@ class Pipeline:
         handled = 0
         wait = self.cfg.settings.willhaben_answer_wait_hours * 3600
         for key, raw in pending.items():
-            ask = json.loads(raw)
-            ad_id = ask["item"]["id"]
+            data = json.loads(raw)
+            ad_id = data["item"]["id"]
             try:
-                answers = self.messenger.replies(ad_id, ask["since"], conversations)
+                answers = self.messenger.replies(ad_id, data["since"], conversations)
             except Exception as exc:
                 log.warning("Antwort zu %s nicht lesbar: %s", ad_id, exc)
                 continue
-            if not answers:
-                if self.now() - ask["asked_ts"] > wait:
+            if not answers or len(answers) <= data.get("seen", 0):
+                if self.now() - data["asked_ts"] > wait:
                     self.store.delete(key)
-                    log.info("Keine Antwort zu %s – Frage vergessen", ad_id)
+                    log.info("Keine (klare) Antwort zu %s – vergessen", ad_id)
                 continue
             try:
-                self._handle_answer(ask, answers)
+                if key.startswith("wh_deal:"):
+                    done = self._handle_deal_reply(key, data, answers)
+                else:
+                    self._handle_answer(data, answers)
+                    done = True
             except RetryItem as exc:
                 log.info("Antwort zu %s später erneut: %s", ad_id, exc)
                 continue
-            self.store.delete(key)
-            handled += 1
+            if done:
+                self.store.delete(key)
+                handled += 1
         return handled
 
     def _wh_login_alert(self) -> None:
@@ -978,64 +1157,20 @@ class Pipeline:
         note = f"💬 Antwort von {item.seller_name or 'Verkäufer'}: „{quoted}“"
         problem = cpu_check_problem(profile, ai_data, text) if profile.cpu_check else None
         if decision.notify:
-            log.info("[%s] Antwort passt: %s", search.name, item.title[:60])
-            self._deliver(
-                view,
-                profile,
-                item,
-                ai_data,
-                [note, *decision.warnings],
-                sure=False,
-                auto_message=False,
-            )
+            # fits: now negotiate (availability / price proposal); reported after that answer
+            log.info("[%s] Antwort passt, jetzt verhandeln: %s", search.name, item.title[:60])
+            limit, proposal = self._deal_terms(item, ai_data)
+            notes = [note, *decision.warnings]
+            if not self._start_deal(
+                view, item, ai_data, notes, limit, proposal, sure=False, followup=True
+            ):
+                notes.append(f"✉️ Nicht verhandelt: {self._deal_reason}")
+                self._deliver(view, profile, item, ai_data, notes, sure=False, auto_message=False)
         elif problem in UNKNOWN_PROBLEMS:
-            log.info("[%s] Antwort unklar: %s", search.name, item.title[:60])
-            self._deliver(
-                view,
-                profile,
-                item,
-                ai_data,
-                [note, "❓ Antwort unklar – bitte selbst nachfragen"],
-                sure=False,
-                auto_message=False,
-            )
+            # owner 09.12.2026: unclear answers are never reported
+            log.info("[%s] Antwort unklar – nicht gemeldet: %s", search.name, item.title[:60])
         else:
             log.info("[%s] Antwort: uninteressant (%s)", search.name, decision.reason)
             text_no = self.cfg.settings.willhaben_no_interest
             if text_no and self.messenger:
                 self._wh_send(item.id, item.url, text_no)
-
-    def _auto_message(self, search: Search, item: Item, limit: float | None, sure: bool) -> None:
-        s = self.cfg.settings
-        if not (self.messenger and s.willhaben_auto_message):
-            return
-        if self.store.get("wh_auto_message") == "0":  # switched off with /nachrichten aus
-            return
-        reason = ""
-        if item.private is not True:
-            reason = "keine Privatanzeige"
-        elif not sure:
-            reason = "KI war unsicher – selbst prüfen"
-        elif self.store.get(f"wh_msg:{item.id}"):
-            reason = "diese Anzeige wurde schon angeschrieben"
-        elif self.store.stats(self.today).get("wh_messages", 0) >= s.willhaben_max_messages_per_day:
-            reason = f"Tageslimit von {s.willhaben_max_messages_per_day} Nachrichten erreicht"
-        if reason:
-            self.notifier.send_text(f"✉️ Keine automatische Nachricht: {reason}")
-            return
-        text, offer = message_text(
-            s.willhaben_message,
-            s.willhaben_message_offer,
-            item.seller_name,
-            item.price,
-            limit,
-            s.willhaben_haggle_percent,
-            s.willhaben_haggle_max,
-        )
-        if not text or not self._wh_send(item.id, item.url, text):
-            return
-        self.store.set(f"wh_msg:{item.id}", str(self.now()))
-        who = item.seller_name or "den Verkäufer"
-        extra = f" – mit Preisvorschlag {offer:g} €" if offer is not None else ""
-        log.info("[%s] ✉️ Nachricht an %s gesendet (%s)%s", search.name, who, item.id, extra)
-        self.notifier.send_text(f"✉️ Nachricht an {who} gesendet{extra}.")

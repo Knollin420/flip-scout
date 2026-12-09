@@ -300,4 +300,18 @@ def test_owner_gpu_limits_in_profiles(repo_config):
     assert not title_problem(amd, "Sapphire RX 6700 XT Pulse", 210)
     assert title_problem(amd, "RX 6650 XT", 100)  # other model
     assert repo_config.profiles["ryzen"].max_prices["Ryzen 7 7800X3D"] == 200
-    assert repo_config.profiles["ssd"].max_prices == {"SSD (NVMe oder SATA)": 50}
+    ssd = repo_config.profiles["ssd"]
+    assert ssd.max_prices == {"SSD ab 960 GB": 50} and ssd.min_capacity_gb == 960
+
+
+def test_ssd_capacity_free_check(repo_config):
+    from flip_scout.rules import capacity_problem
+
+    ssd = repo_config.profiles["ssd"]
+    assert capacity_problem(ssd, "Kingston A400 240GB SSD")
+    assert capacity_problem(ssd, "2x Samsung 870 EVO 500 GB")
+    assert not capacity_problem(ssd, "Crucial MX500 1TB")
+    assert not capacity_problem(ssd, "Kingston 960GB SATA SSD")
+    assert not capacity_problem(ssd, "WD Blue 1,5 TB")
+    assert not capacity_problem(ssd, "Samsung SSD gebraucht")  # no size: the AI checks
+    assert not capacity_problem(repo_config.profiles["gpu"], "RTX 3060 12GB")  # option off

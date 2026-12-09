@@ -84,6 +84,23 @@ _SET_WORDS = re.compile(
 )
 
 
+_CAPACITY = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(tb|gb)\b", re.I)
+
+
+def capacity_problem(profile: Profile, title: str) -> str | None:
+    """Free check for min_capacity_gb: the title names only capacities below it
+    ('SSD 240GB', '2x 512 GB'). No capacity named: the AI decides."""
+    if not profile.min_capacity_gb:
+        return None
+    sizes = [
+        float(n.replace(",", ".")) * (1000 if unit.lower() == "tb" else 1)
+        for n, unit in _CAPACITY.findall(title or "")
+    ]
+    if sizes and max(sizes) < profile.min_capacity_gb * 0.99:
+        return f"laut Titel nur {max(sizes):g} GB (gesucht: ab {profile.min_capacity_gb} GB)"
+    return None
+
+
 def units_problem(profile: Profile, title: str) -> str | None:
     """Free check for min_units: the title names exactly one count, and it is too small
     ('2er Set', 'x2', 'Lot de 2'). No count or several counts: the AI decides.
@@ -327,3 +344,31 @@ def decide(
     if passt == "unklar" and final:
         warnings.append("❓ KI unsicher – selbst prüfen")
     return Decision(True, "passt" if passt == "ja" else "unklar", warnings)
+
+
+def deal_outcome(
+    kind: str, reply: dict, asking: float, proposal: float | None, limit: float | None
+) -> tuple[str, float | None]:
+    """willhaben: what the seller's answer means for the owner (owner's rule 09.12.2026).
+    kind 'available' (price within the limit, we asked if it is still available) or
+    'offer' (price above the limit, we proposed `proposal`).
+    Returns ('melden', price) -> Telegram; ('absagen', None) -> polite no;
+    ('vorbei', None) -> sold/gone, nothing to say; ('warten', None) -> answer unclear."""
+    available = reply.get("verfuegbar", "unklar")
+    accepted = reply.get("preis_akzeptiert", "unklar")
+    counter = float(reply.get("gegenangebot_eur") or 0)
+    if available == "nein":
+        return "vorbei", None
+    if counter > 0:
+        if limit is not None and counter <= limit:
+            return "melden", counter
+        return "absagen", None
+    if kind == "offer":
+        if accepted == "ja":
+            return "melden", proposal
+        if accepted == "nein":
+            return "absagen", None
+        return "warten", None
+    if available == "ja":
+        return "melden", asking
+    return "warten", None

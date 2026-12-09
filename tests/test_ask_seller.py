@@ -39,6 +39,7 @@ def setup(env, store, cfg, answers):
     s = cfg.settings
     s.willhaben_auto_message, s.willhaben_max_messages_per_day = True, 5
     s.willhaben_question = QUESTION
+    s.willhaben_message = "Hallo {name},\nnoch verfügbar?\nvg"
     s.willhaben_questions = {"cpu": "Welcher Prozessor?", "ram": "DDR4 oder DDR5?"}
     s.willhaben_no_interest = (
         "Ah okay, vielen dank für die Antwort dann habe ich leider doch kein Interesse"
@@ -66,33 +67,25 @@ def test_unclear_laptop_asks_the_seller(env, store, cfg):
     assert store.get("wh_ask:1")
 
 
-def test_good_answer_goes_to_telegram_without_more_messages(env, store, cfg):
+def test_good_answer_starts_the_negotiation(env, store, cfg):
     pipe, notifier, ai, _ = setup(env, store, cfg, [unclear(), unclear(), unclear()])
     ai.answers = [ai_answer(modell_key="Laptop", cpu="Intel Core i5-1135G7", cpu_kerne=4)]
     pipe.messenger.answers[1] = ["Ist ein i5-1135G7"]
     assert pipe.check_seller_answers() == 1
-    assert len(pipe.messenger.sent) == 1  # only the question, no further message
-    text = notifier.hits[0]
-    assert "💬 Antwort von Anna: „Ist ein i5-1135G7“" in text
-    assert store.get("wh_ask:1") is None
+    assert notifier.hits == []  # not yet: first the price / availability
+    assert len(pipe.messenger.sent) == 2
+    assert pipe.messenger.sent[1][1].startswith("Danke für die Antwort!")
+    deal = json.loads(store.get("wh_deal:1"))
+    assert deal["kind"] == "available" and "💬 Antwort von Anna" in deal["warnings"][0]
 
 
-def test_bad_answer_sends_no_interest(env, store, cfg):
-    pipe, notifier, ai, _ = setup(env, store, cfg, [unclear(), unclear(), unclear()])
-    ai.answers = [ai_answer(modell_key="Laptop", cpu="Intel Celeron N4020", cpu_kerne=2)]
-    pipe.messenger.answers[1] = ["Celeron N4020"]
-    assert pipe.check_seller_answers() == 1
-    assert notifier.hits == []
-    assert pipe.messenger.sent[-1][1].startswith("Ah okay, vielen dank für die Antwort")
-
-
-def test_vague_answer_goes_to_telegram_with_a_hint(env, store, cfg):
+def test_vague_answer_is_not_reported(env, store, cfg):
     pipe, notifier, ai, _ = setup(env, store, cfg, [unclear(), unclear(), unclear()])
     ai.answers = [unclear()]
-    pipe.messenger.answers[1] = ["weiß ich nicht genau"]
+    pipe.messenger.answers[1] = ["weiß ich nicht genau, steht eh online"]
     pipe.check_seller_answers()
-    assert "❓ Antwort unklar – bitte selbst nachfragen" in notifier.hits[0]
-    assert len(pipe.messenger.sent) == 1
+    assert notifier.hits == [] and len(pipe.messenger.sent) == 1
+    assert store.get("wh_ask:1") is None
 
 
 def test_no_answer_is_forgotten_after_the_wait(env, store, cfg):
@@ -145,3 +138,104 @@ def test_inbox_reading_finds_only_new_seller_messages():
     assert m.replies(7, "2026-12-08T09:00:00.000000Z") == ["Ja, i5-1135G7"]
     assert m.replies(8, "2026-12-08T09:00:00.000000Z") == []
     assert Session.urls[0].endswith("/webapi/chat-api/v1/conversations?limit=50&offset=0")
+
+
+# --- negotiation (owner's rule 09.12.2026) -------------------------------------
+
+
+def deal_env(env, store, cfg, price):
+    s = cfg.settings
+    s.willhaben_auto_message, s.willhaben_max_messages_per_day = True, 5
+    s.willhaben_price_factor = 1.2
+    s.willhaben_message = "Hallo {name},\nnoch verfügbar?\nvg"
+    s.willhaben_message_offer = "Hallo {name},\nwären {limit} okay?\nvg"
+    s.willhaben_no_interest = "Ah okay, kein Interesse"
+    cfg.profiles["lap"] = Profile(
+        key="lap", label="Laptop", ai_check="x", photo_check=False, max_prices={"Laptop": 100}
+    )
+    ai = FakeAI(ai_answer(modell_key="Laptop", passt="ja"))
+    pipe, vinted, _, notifier = env(ai)
+    pipe.willhaben, pipe.messenger = vinted, Messenger()
+    store.add_search("Laptop wh", "lap", [""], source="willhaben")
+    pipe.run_once()
+    item = make_item(1, title="Laptop", price=price)
+    item.source, item.private, item.seller_name = "willhaben", True, "Anna"
+    vinted.results[""] = [item]
+    pipe.run_once()
+    return pipe, notifier, ai
+
+
+def reply(verfuegbar="unklar", akzeptiert="unklar", gegen=0):
+    return {
+        "verfuegbar": verfuegbar,
+        "preis_akzeptiert": akzeptiert,
+        "gegenangebot_eur": gegen,
+        "zusammenfassung": "x",
+    }
+
+
+def test_available_under_limit_is_reported(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    assert pipe.messenger.sent == [(1, "Hallo Anna,\nnoch verfügbar?\nvg")]
+    ai.answers = [reply(verfuegbar="ja")]
+    pipe.messenger.answers[1] = ["Ja, heute ab 18 Uhr"]
+    assert pipe.check_seller_answers() == 1
+    assert "🤝 Noch verfügbar zum Anzeigenpreis 80 €" in notifier.hits[0]
+    assert "💬 Anna: „Ja, heute ab 18 Uhr“" in notifier.hits[0]
+
+
+def test_accepted_proposal_is_reported(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)  # 115 -> -20 % = 92 -> 90
+    assert pipe.messenger.sent[0][1] == "Hallo Anna,\nwären 90 € okay?\nvg"
+    ai.answers = [reply(verfuegbar="ja", akzeptiert="ja")]
+    pipe.messenger.answers[1] = ["passt, 90 ist ok"]
+    pipe.check_seller_answers()
+    assert "🤝 Verkäufer nimmt deinen Vorschlag an: 90 €" in notifier.hits[0]
+
+
+def test_counter_offer_within_limit_is_reported(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    ai.answers = [reply(akzeptiert="nein", gegen=100)]
+    pipe.messenger.answers[1] = ["100 und es gehört dir"]
+    pipe.check_seller_answers()
+    assert "🤝 Gegenangebot des Verkäufers: 100 € (dein Limit 100 €)" in notifier.hits[0]
+
+
+def test_declined_or_counter_above_limit_is_not_reported(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    ai.answers = [reply(akzeptiert="nein", gegen=110)]
+    pipe.messenger.answers[1] = ["nicht unter 110"]
+    pipe.check_seller_answers()
+    assert notifier.hits == [] and pipe.messenger.sent[-1] == (1, "Ah okay, kein Interesse")
+    assert store.get("wh_deal:1") is None
+
+
+def test_sold_is_dropped_quietly(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    ai.answers = [reply(verfuegbar="nein")]
+    pipe.messenger.answers[1] = ["leider schon verkauft"]
+    pipe.check_seller_answers()
+    assert notifier.hits == [] and len(pipe.messenger.sent) == 1
+
+
+def test_unclear_answer_waits_for_more(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    ai.answers = [reply(), reply(akzeptiert="ja")]
+    pipe.messenger.answers[1] = ["wann könntest du kommen?"]
+    assert pipe.check_seller_answers() == 0 and notifier.hits == []
+    calls = len(ai.calls)
+    pipe.check_seller_answers()  # same answer again: no new AI call
+    assert len(ai.calls) == calls
+    pipe.messenger.answers[1] = ["wann könntest du kommen?", "90 passt übrigens"]
+    assert pipe.check_seller_answers() == 1 and "nimmt deinen Vorschlag an" in notifier.hits[0]
+
+
+def test_deal_outcome_rules():
+    from flip_scout.rules import deal_outcome
+
+    assert deal_outcome("available", reply(verfuegbar="ja"), 80, None, 100) == ("melden", 80)
+    assert deal_outcome("available", reply(gegen=120), 80, None, 100) == ("absagen", None)
+    assert deal_outcome("offer", reply(akzeptiert="ja"), 115, 90, 100) == ("melden", 90)
+    assert deal_outcome("offer", reply(akzeptiert="nein"), 115, 90, 100) == ("absagen", None)
+    assert deal_outcome("offer", reply(verfuegbar="nein"), 115, 90, 100) == ("vorbei", None)
+    assert deal_outcome("offer", reply(verfuegbar="ja"), 115, 90, 100) == ("warten", None)

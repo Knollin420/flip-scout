@@ -226,6 +226,34 @@ RESEARCH_SYSTEM = (
 )
 
 
+REPLY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "verfuegbar": {"type": "string", "enum": ["ja", "nein", "unklar"]},
+        "preis_akzeptiert": {"type": "string", "enum": ["ja", "nein", "unklar"]},
+        "gegenangebot_eur": {"type": "number"},
+        "zusammenfassung": {"type": "string"},
+    },
+    "required": ["verfuegbar", "preis_akzeptiert", "gegenangebot_eur", "zusammenfassung"],
+    "additionalProperties": False,
+}
+
+REPLY_SYSTEM = (
+    "Du liest die Antwort eines Verkäufers auf willhaben. Der Käufer hat ihm eine Nachricht "
+    "geschickt (Verfügbarkeit und/oder Preisvorschlag). Antworte nur mit JSON:\n"
+    "- verfuegbar: 'nein', wenn verkauft, reserviert oder nicht mehr da; 'ja', wenn der "
+    "Verkäufer zustimmt, einen Termin anbietet oder sonst klar weiterverkaufen will; sonst "
+    "'unklar'.\n"
+    "- preis_akzeptiert: 'ja', wenn er den vorgeschlagenen Preis annimmt; 'nein', wenn er ihn "
+    "ablehnt (z.B. 'Preis ist fix', 'nein, nicht unter X'); 'unklar', wenn kein Preis "
+    "vorgeschlagen wurde oder er nicht darauf eingeht.\n"
+    "- gegenangebot_eur: der Preis in Euro, den er stattdessen verlangt ('für 90 würde ich es "
+    "machen', 'nicht unter 100' = 100); 0, wenn keiner genannt wird.\n"
+    "- zusammenfassung: die Antwort in einem kurzen Satz.\n"
+    "Nichts erfinden."
+)
+
+
 class AIChecker:
     def __init__(self, api_key: str, model: str, client=None):
         self.model = model
@@ -285,6 +313,33 @@ class AIChecker:
         except anthropic.APIStatusError as exc:
             raise AIUnavailable(f"HTTP {exc.status_code}: {exc.message}") from exc
 
+        return _parse(resp)
+
+    def parse_reply(self, our_message: str, replies: list[str], asking: float) -> AIResponse:
+        """The seller's answer as data (available, price accepted, counter offer)."""
+        import anthropic
+
+        task = (
+            f"Anzeigenpreis: {asking:g} €\n\nNachricht des Käufers:\n{our_message}\n\n"
+            "Antwort des Verkäufers:\n" + "\n".join(replies)
+        )
+        try:
+            resp = self.client.messages.create(
+                model=self.model,
+                max_tokens=500,
+                thinking={"type": "disabled"},
+                system=REPLY_SYSTEM,
+                messages=[{"role": "user", "content": task}],
+                output_config={"format": {"type": "json_schema", "schema": REPLY_SCHEMA}},
+            )
+        except (
+            anthropic.RateLimitError,
+            anthropic.InternalServerError,
+            anthropic.APIConnectionError,
+        ) as exc:
+            raise AIRetryLater(str(exc)) from exc
+        except anthropic.APIStatusError as exc:
+            raise AIUnavailable(f"HTTP {exc.status_code}: {exc.message}") from exc
         return _parse(resp)
 
     def research(self, model: str, hint: str = "") -> AIResponse:

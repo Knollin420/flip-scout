@@ -83,6 +83,11 @@ class FakeAI:
         data = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         return AIResponse(data=dict(data), input_tokens=1000, output_tokens=200)
 
+    def parse_reply(self, message, replies, asking):
+        self.calls.append(("reply", len(replies), 0))
+        data = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        return AIResponse(data=dict(data), input_tokens=300, output_tokens=50)
+
     research_answer: dict = {"gefunden": False, "cpus": [], "quelle": ""}
     researched: list[str] = []
 
