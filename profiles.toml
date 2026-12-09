@@ -126,6 +126,7 @@ briefing = true
 [profile.iphone_defekt]
 label = "iPhone"
 emoji = "📱"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 exclude = ["nur gehäuse", "leergehäuse", "akku für"]
 exclude_desc = ["ich suche", "attrappe", "dummy", "nur tausch"]
 ai_check = "Ein echtes Apple iPhone als komplettes Gerät. Zustand egal, auch defekt. Kein Zubehör, keine Einzelteile, kein leeres Gehäuse, keine Attrappe, keine Suchanzeige."
@@ -176,6 +177,7 @@ title_skip_models = ["iPhone 3G", "iPhone 4", "iPhone 5", "iPhone 6", "iPhone 7"
 [profile.pixel]
 label = "Google Pixel"
 emoji = "📲"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 exclude = ["nur gehäuse", "leergehäuse", "akku für", "attrappe", "dummy"]
 exclude_desc = ["ich suche", "nur tausch"]
 ai_check = """Ein echtes Google Pixel Smartphone als komplettes Gerät. Zustand egal, auch defekt
@@ -203,6 +205,7 @@ title_skip_models = ["Pixel 3", "Pixel 4", "Pixel 5", "Pixel 6", "Pixel 7", "Pix
 [profile.nothing]
 label = "Nothing Phone (3)"
 emoji = "⚪"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 exclude = ["nur gehäuse", "leergehäuse", "attrappe", "dummy", "hülle für", "case für", "coque pour", "cover per"]
 exclude_desc = ["ich suche", "nur tausch", "je cherche", "cerco"]
 ai_check = """Genau das Smartphone Nothing Phone (3) als komplettes Gerät, Zustand egal (auch defekt).
@@ -253,6 +256,7 @@ check_icloud = true
 [profile.switch]
 label = "Nintendo Switch"
 emoji = "🎮"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 require_any = ["switch"]
 exclude = ["nur ovp", "leere ovp", "ovp leer", "nur karton"]
 exclude_desc = ["ich suche", "nur tausch", "nur karton", "nur die ovp"]
@@ -274,6 +278,7 @@ check_icloud = false
 [profile.xbox]
 label = "Xbox Series"
 emoji = "🟩"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 exclude = ["nur controller", "controller only", "nur spiele", "nur ovp", "leere ovp", "nur karton", "xbox 360"]
 exclude_desc = ["ich suche", "nur tausch", "suche xbox"]
 ai_check = """Eine funktionsfähige Microsoft Xbox Series S oder Xbox Series X Konsole. Die Konsole selbst
@@ -295,6 +300,7 @@ title_skip_models = ["Xbox One", "Xbox 360"]
 [profile.gpu]
 label = "NVIDIA-Grafikkarte"
 emoji = "🖥"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 title_models = true           # kostenlos: Modell im Titel -> Preis sofort prüfen
 title_skip_models = ["RTX 3070 Ti", "RTX 3080 Ti", "RTX 4070 Super", "RTX 4070 Ti", "RTX 4070 Ti Super"]
 require_any = ["1080", "3060", "3070", "3080", "4060", "4070"]
@@ -322,6 +328,7 @@ check_icloud = false
 [profile.gpu_amd]
 label = "AMD-Grafikkarte"
 emoji = "🟥"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 title_models = true
 title_skip_models = ["RX 6600 XT", "RX 6650 XT", "RX 6750 XT", "RX 6750 GRE", "RX 6950 XT"]
 require_any = ["5700", "6600", "6700", "6800", "6900"]
@@ -351,6 +358,7 @@ check_icloud = false
 [profile.osiris]
 label = "Osiris D3"
 emoji = "👟"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 sizes = ["44", "45"]          # kostenlos: andere Größen gar nicht erst ansehen
 photo_check = false           # nur Titel und Beschreibung, keine Bildprüfung
 require_any = ["osiris"]
@@ -371,6 +379,7 @@ check_icloud = false
 [profile.ram_ddr4]
 label = "RAM (DDR4/DDR5)"
 emoji = "🧠"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 exclude = ["ddr3", "ddr2", "pc3-", "pc2-",
            "2x4", "4x4", "2 x 4", "4 x 4", "2x 4", "4x 4", "2 x4", "4 x4"]   # Kits aus 4-GB-Riegeln
 exclude_desc = ["ich suche", "nur tausch"]
@@ -488,6 +497,7 @@ check_icloud = false
 [profile.ryzen]
 label = "Ryzen-CPU"
 emoji = "🔲"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 exclude = ["athlon", "phenom", "sempron", "opteron", "epyc", "threadripper", " fx-", " fx ", "a10-", "a8-", "a6-", "nur ovp", "leere ovp", "nur karton"]
 exclude_desc = ["ich suche", "nur tausch"]
 ai_check = """Ein funktionsfähiger AMD Ryzen Desktop-Prozessor (CPU). Ein Bundle mit Mainboard/RAM/Kühler
@@ -609,6 +619,7 @@ check_icloud = true           # nur eine iCloud-Sperre schließt aus
 [profile.ssd]
 label = "SSD ab 960 GB bis 50 €"
 emoji = "💾"
+price_history = true          # Preise unter dem Limit mitschreiben; willhaben: 30-%-Regel
 min_capacity_gb = 960         # kostenlos: nennt der Titel nur kleinere Größen -> gar nicht prüfen
 require_any = ["ssd", "nvme", "m.2", "m2", "msata"]
 exclude = ["defekt", "kaputt", "hdd", "extern", "portable", "usb-stick", "usb stick", "speicherkarte",

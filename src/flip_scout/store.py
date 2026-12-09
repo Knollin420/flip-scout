@@ -67,6 +67,16 @@ CREATE TABLE IF NOT EXISTS market (
     text       TEXT
 );
 CREATE INDEX IF NOT EXISTS market_kind ON market (kind, first_seen);
+CREATE TABLE IF NOT EXISTS price_log (
+    source  TEXT NOT NULL,
+    ad_id   INTEGER NOT NULL,
+    profile TEXT NOT NULL,
+    model   TEXT NOT NULL,
+    price   REAL NOT NULL,
+    ts      REAL NOT NULL,
+    PRIMARY KEY (source, ad_id, profile)
+);
+CREATE INDEX IF NOT EXISTS price_log_model ON price_log (profile, model, ts);
 CREATE TABLE IF NOT EXISTS kv (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -326,3 +336,21 @@ class Store:
         for r in rows:
             r["components"] = json.loads(r["components"] or "{}")
         return rows
+
+    # --- price log: every offer under the owner's limit (for the 30 % rule) ----
+
+    def price_log_add(
+        self, source: str, ad_id: int, profile: str, model: str, price: float, ts: float
+    ) -> None:
+        self._exec(
+            "INSERT OR IGNORE INTO price_log (source, ad_id, profile, model, price, ts)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (source, ad_id, profile, model, price, ts),
+        )
+
+    def price_log_prices(self, profile: str, model: str, since: float) -> list[float]:
+        rows = self._all(
+            "SELECT price FROM price_log WHERE profile = ? AND model = ? AND ts >= ?",
+            (profile, model, since),
+        )
+        return [r["price"] for r in rows]

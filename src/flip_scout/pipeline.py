@@ -34,6 +34,7 @@ from .rules import (
     find_phrase,
     find_word,
     fixed_price_word,
+    history_verdict,
     keyword_hit,
     min_price,
     original_limit,
@@ -43,6 +44,7 @@ from .rules import (
     seller_problem,
     size_problem,
     title_cpu_problem,
+    title_model,
     title_problem,
     units_problem,
 )
@@ -646,7 +648,28 @@ class Pipeline:
                 (item, format_hit(search, profile, item, ai_data, warnings + extra))
             )
             return True
-        if item.source == "willhaben" and auto_message:
+        verdict = ""
+        if auto_message:  # a new listing (not an answer being reported)
+            model, own_limit = self._price_model(item, ai_data)
+            if model and item.source == "willhaben" and proposal is None:
+                verdict = self._history_verdict(model, item.price)
+            if model and own_limit is not None and 0 < item.price <= own_limit:
+                self.store.price_log_add(
+                    item.source, item.id, self._original[0].key, model, item.price, self.now()
+                )
+        if item.source == "willhaben" and auto_message and verdict == "mittel":
+            # Owner 09.12.2026: under the limit, but not among the cheapest 30 % of the last
+            # 4 weeks -> propose 10 % less and report right away (no waiting for the answer)
+            offer = self._quick_haggle(item)
+            if offer is not None:
+                warnings = [
+                    *warnings,
+                    f"💬 Vorschlag {offer:g} € geschickt (−10 %): Preis liegt nicht unter den "
+                    "günstigsten 30 % der letzten 4 Wochen",
+                ]
+            else:
+                warnings = [*warnings, f"✉️ Nicht verhandelt: {self._deal_reason}"]
+        elif item.source == "willhaben" and auto_message:
             # Owner's rule (09.12.2026): willhaben offers are only reported after the bot has
             # asked the seller (availability, or a price proposal above the limit) and the
             # answer fits. Without a possible message: reported right away with the reason.
@@ -880,19 +903,8 @@ class Pipeline:
         (above it) and remembers the listing; the answer decides (check_seller_answers).
         False (reason in self._deal_reason) if no message is possible."""
         s = self.cfg.settings
-        reason = ""
-        if not (self.messenger and s.willhaben_auto_message):
-            reason = "automatische Nachrichten sind nicht eingerichtet"
-        elif self.store.get("wh_auto_message") == "0":
-            reason = "Nachrichten sind aus (/nachrichten an)"
-        elif item.private is not True:
-            reason = "keine Privatanzeige"
-        elif not followup and self.store.get(f"wh_msg:{item.id}"):
-            reason = "diese Anzeige wurde schon angeschrieben"
-        elif self.store.stats(self.today).get("wh_messages", 0) >= s.willhaben_max_messages_per_day:
-            reason = f"Tageslimit von {s.willhaben_max_messages_per_day} Nachrichten erreicht"
-        self._deal_reason = reason
-        if reason:
+        self._deal_reason = self._message_block(item, followup)
+        if self._deal_reason:
             return False
         text, offer = message_text(
             s.willhaben_message,
@@ -940,6 +952,66 @@ class Pipeline:
             item.title[:60],
         )
         return True
+
+    def _price_model(self, item: Item, ai_data: dict | None) -> tuple[str, float | None]:
+        """(model key, owner's limit) for the price log; '' if the profile does not log."""
+        o_profile, o_search = self._original
+        if not o_profile.price_history:
+            return "", None
+        model = (ai_data or {}).get("modell_key") or ""
+        if model not in o_profile.max_prices:
+            model = title_model(o_profile, item.title) or ""
+        if model not in o_profile.max_prices:
+            return "", None
+        return model, original_limit(o_profile, o_search, ai_data, item.title)
+
+    def _history_verdict(self, model: str, price: float) -> str:
+        s = self.cfg.settings
+        since = self.now() - s.price_history_days * 86400
+        prices = self.store.price_log_prices(self._original[0].key, model, since)
+        verdict = history_verdict(
+            prices, price, s.price_history_min_count, s.price_history_good_share
+        )
+        if verdict:
+            log.info(
+                "Preisvergleich %s: %.0f € -> %s (%d Angebote)", model, price, verdict, len(prices)
+            )
+        return verdict
+
+    def _message_block(self, item: Item, followup: bool = False) -> str:
+        """Why no willhaben message can be sent ('' = it can)."""
+        s = self.cfg.settings
+        if not (self.messenger and s.willhaben_auto_message):
+            return "automatische Nachrichten sind nicht eingerichtet"
+        if self.store.get("wh_auto_message") == "0":
+            return "Nachrichten sind aus (/nachrichten an)"
+        if item.private is not True:
+            return "keine Privatanzeige"
+        if not followup and self.store.get(f"wh_msg:{item.id}"):
+            return "diese Anzeige wurde schon angeschrieben"
+        if self.store.stats(self.today).get("wh_messages", 0) >= s.willhaben_max_messages_per_day:
+            return f"Tageslimit von {s.willhaben_max_messages_per_day} Nachrichten erreicht"
+        return ""
+
+    def _quick_haggle(self, item: Item) -> float | None:
+        """-10 % proposal without waiting for the answer. Returns the proposed price."""
+        s = self.cfg.settings
+        self._deal_reason = self._message_block(item)
+        if self._deal_reason or not s.willhaben_message_offer:
+            self._deal_reason = self._deal_reason or "kein Text für Preisvorschläge"
+            return None
+        offer = haggle_offer(item.price, item.price, s.price_history_haggle_percent, 10**9)
+        shown = f"{offer:g} €"
+        text = s.willhaben_message_offer.format(
+            name=(item.seller_name or "").strip(), limit=shown, offer=shown
+        )
+        text = re.sub(r"Hallo\s+,", "Hallo,", text).strip()
+        if not self._wh_send(item.id, item.url, text):
+            self._deal_reason = "Nachricht konnte nicht gesendet werden"
+            return None
+        self.store.set(f"wh_msg:{item.id}", str(self.now()))
+        log.info("💬 Vorschlag %s an %s (%s)", shown, item.seller_name or "?", item.id)
+        return offer
 
     @staticmethod
     def _item_snapshot(item: Item) -> dict:

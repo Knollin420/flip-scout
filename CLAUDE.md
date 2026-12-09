@@ -176,6 +176,12 @@ Code, Commits und README auf Englisch.
   verkauft → still; unklar → auf weitere Antwort warten (48 h). Offen in `kv` `wh_deal:<ad_id>`.
   Kann der Bot nicht schreiben (Nachrichten aus, Tageslimit, Login) → sofort melden mit
   „✉️ Nicht verhandelt: Grund“. Vinted/Kleinanzeigen melden weiter sofort.
+- 30-%-Regel (Besitzer 09.12.2026): Profile mit `price_history` (GPU, Ryzen, iPhone, Pixel,
+  Nothing, Switch, Xbox, RAM, SSD, Osiris – NICHT Laptop/Mini-PC/MacBook) schreiben jedes
+  Angebot unter dem eigenen Limit mit (Vinted + willhaben, Tabelle `price_log`, pro Profil +
+  Modellschlüssel). willhaben-Angebot unter dem Limit: gibt es ≥ 15 Angebote in 28 Tagen und
+  liegt der Preis NICHT unter den günstigsten 30 % → −10 % vorschlagen und SOFORT melden;
+  sonst (günstigste 30 % oder zu wenig Daten) → „noch verfügbar?“ und erst nach dem Ja melden.
 - Nachfragen bei unklarer CPU/RAM: gute Antwort → Verhandlung starten („Danke für die Antwort!“),
   unklare Antwort → NICHT melden (Besitzer 09.12.).
 - Laptop/Mini-PC: DDR3/DDR2 in der Beschreibung = raus, `model_research` an (Modellnummer im Web).

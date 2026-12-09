@@ -239,3 +239,82 @@ def test_deal_outcome_rules():
     assert deal_outcome("offer", reply(akzeptiert="nein"), 115, 90, 100) == ("absagen", None)
     assert deal_outcome("offer", reply(verfuegbar="nein"), 115, 90, 100) == ("vorbei", None)
     assert deal_outcome("offer", reply(verfuegbar="ja"), 115, 90, 100) == ("warten", None)
+
+
+# --- 30 % rule (owner 09.12.2026) ------------------------------------------------
+
+
+def history_env(env, store, cfg, logged, price, history=True):
+    pipe, notifier, ai = None, None, None
+    s = cfg.settings
+    s.willhaben_auto_message, s.willhaben_max_messages_per_day = True, 50
+    s.willhaben_price_factor = 1.2
+    s.willhaben_message = "Hallo {name},\nnoch verfügbar?\nvg"
+    s.willhaben_message_offer = "Hallo {name},\nwären {limit} okay?\nvg"
+    cfg.profiles["gpu"] = Profile(
+        key="gpu",
+        label="GPU",
+        ai_check="x",
+        photo_check=False,
+        price_history=history,
+        max_prices={"RTX 3070": 260},
+    )
+    ai = FakeAI(ai_answer(modell_key="RTX 3070", passt="ja"))
+    pipe, vinted, _, notifier = env(ai)
+    pipe.willhaben, pipe.messenger = vinted, Messenger()
+    for n, p in enumerate(logged):
+        store.price_log_add("vinted", 1000 + n, "gpu", "RTX 3070", p, pipe.now() - 86400)
+    store.add_search("GPU wh", "gpu", [""], source="willhaben")
+    pipe.run_once()
+    item = make_item(1, title="RTX 3070", price=price)
+    item.source, item.private, item.seller_name = "willhaben", True, "Anna"
+    vinted.results[""] = [item]
+    pipe.run_once()
+    return pipe, notifier
+
+
+FIFTEEN = [180, 190, 200, 205, 210, 220, 225, 230, 235, 240, 245, 250, 252, 255, 260]
+
+
+def test_middle_price_gets_minus_ten_percent_and_is_reported_at_once(env, store, cfg):
+    pipe, notifier = history_env(env, store, cfg, FIFTEEN, price=240)
+    assert pipe.messenger.sent == [(1, "Hallo Anna,\nwären 215 € okay?\nvg")]  # 216 -> 215
+    assert "💬 Vorschlag 215 € geschickt (−10 %)" in notifier.hits[0]
+    assert store.get("wh_deal:1") is None  # no waiting for the answer
+
+
+def test_cheap_price_asks_availability_and_waits(env, store, cfg):
+    pipe, notifier = history_env(env, store, cfg, FIFTEEN, price=195)  # cheapest 30 % <= 205
+    assert pipe.messenger.sent[0][1] == "Hallo Anna,\nnoch verfügbar?\nvg"
+    assert notifier.hits == [] and store.get("wh_deal:1")
+
+
+def test_fewer_than_fifteen_offers_keeps_the_old_flow(env, store, cfg):
+    pipe, notifier = history_env(env, store, cfg, FIFTEEN[:14], price=240)
+    assert pipe.messenger.sent[0][1] == "Hallo Anna,\nnoch verfügbar?\nvg"
+    assert notifier.hits == []
+
+
+def test_rule_off_for_profiles_without_price_history(env, store, cfg):
+    pipe, notifier = history_env(env, store, cfg, FIFTEEN, price=240, history=False)
+    assert pipe.messenger.sent[0][1] == "Hallo Anna,\nnoch verfügbar?\nvg"
+
+
+def test_offers_under_the_limit_are_logged_once(env, store, cfg):
+    pipe, _ = history_env(env, store, cfg, [], price=240)
+    since = pipe.now() - 10
+    assert store.price_log_prices("gpu", "RTX 3070", since) == [240]
+    again = make_item(1, price=240)
+    again.source, again.private = "willhaben", True
+    pipe.process(store.get_search(1), cfg.profiles["gpu"], again)
+    assert store.price_log_prices("gpu", "RTX 3070", since) == [240]  # same ad: once
+
+
+def test_history_verdict():
+    from flip_scout.rules import history_verdict
+
+    ten = [180, 200, 210, 220, 230, 240, 245, 250, 255, 260]
+    assert history_verdict(ten, 195, 10, 0.3) == "gut"
+    assert history_verdict(ten, 210, 10, 0.3) == "gut"
+    assert history_verdict(ten, 240, 10, 0.3) == "mittel"
+    assert history_verdict(ten[:9], 240, 10, 0.3) == ""

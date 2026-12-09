@@ -372,3 +372,13 @@ def deal_outcome(
     if available == "ja":
         return "melden", asking
     return "warten", None
+
+
+def history_verdict(prices: list[float], price: float, min_count: int, good_share: float) -> str:
+    """'gut' = among the cheapest `good_share` of the logged offers; 'mittel' = above that;
+    '' = fewer than min_count logged offers (no verdict)."""
+    if len(prices) < min_count:
+        return ""
+    ordered = sorted(prices)
+    limit = ordered[max(0, int(len(ordered) * good_share) - 1)]
+    return "gut" if price <= limit else "mittel"

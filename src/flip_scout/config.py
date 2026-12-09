@@ -98,6 +98,13 @@ class Settings:
     willhaben_no_interest: str = ""  # after an answer that makes the listing uninteresting
     willhaben_answer_check_minutes: float = 5.0  # how often the inbox is read for answers
     willhaben_answer_wait_hours: float = 48.0  # no answer by then: forget the question
+    # Owner 09.12.2026: offer under the limit, but not among the cheapest 30 % of the offers
+    # under the limit of the last 4 weeks (same model, Vinted + willhaben, at least 15)
+    # -> propose 10 % less and report right away without waiting for the answer.
+    price_history_days: float = 28.0
+    price_history_min_count: int = 15
+    price_history_good_share: float = 0.30
+    price_history_haggle_percent: float = 10.0
     # Vinted only: payment or contact outside Vinted (no buyer protection) -> skip for free.
     # Negated phrases ("nicht über WhatsApp") do not count.
     vinted_exclude_words: list[str] = field(default_factory=list)
@@ -186,6 +193,9 @@ class Profile:
     ask_seller: bool = False
     # Storage: free title check, every capacity named in the title below this -> skip
     min_capacity_gb: int = 0
+    # "Standardized" searches (one price per model): every offer under the limit is logged;
+    # on willhaben a price that is not among the cheapest 30 % gets a -10 % proposal
+    price_history: bool = False
 
     def __post_init__(self) -> None:
         if not self.label:
