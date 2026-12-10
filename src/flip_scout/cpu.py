@@ -19,6 +19,12 @@ import re
 
 UNKNOWN = "CPU nicht erkennbar"
 
+# Old/weak AMD laptop chips in every spelling: A4…A12 and E1/E2 (also "Quad-Core A8-4500M",
+# "PRO A10-9700E"), and the 2-core Athlon-class 3015e/3020e/3050e/3050U/3150U/7120e.
+_OLD_AMD = re.compile(
+    r"\b(?:pro\s+)?(?:a(?:4|6|8|9|10|12)|e1|e2)\s*-\s*\d{3,4}|\b3(?:015|020|045|050|150)[eu]\b"
+)
+
 _NEVER = (
     "mediatek",
     "kompanio",
@@ -67,7 +73,7 @@ def cpu_problem(
     c = " ".join((cpu or "").lower().replace("®", "").replace("™", "").replace("(r)", "").split())
     if not c or c in {"unbekannt", "unklar", "?", "-"}:
         return UNKNOWN
-    if any(word in c for word in _NEVER):
+    if any(word in c for word in _NEVER) or _OLD_AMD.search(c):
         return f"CPU zu schwach: {cpu}"
     if cores is not None and 0 < cores < 4:
         return f"CPU hat nur {cores} Kerne: {cpu}"
@@ -201,10 +207,14 @@ def ddr5_problem(cpu: str) -> str | None:
         return None
     if any(word in c for word in _DDR5_NEVER) or "snapdragon" in c or "qualcomm" in c:
         return no
+    if _OLD_AMD.search(c):
+        return no
 
     m = re.search(r"\b(?:apple\s*)?m([1-9])\b", c)
     if m and ("apple" in c or "macbook" in c or re.match(r"^m[1-9]\b", c)):
-        return None if int(m.group(1)) >= 2 else f"kein DDR5 (Apple M1 hat LPDDR4X): {cpu}"
+        if int(m.group(1)) >= 2 or re.search(r"\bm1\s*(?:pro|max|ultra)\b", c):
+            return None  # M1 Pro/Max/Ultra have LPDDR5, only the plain M1 has LPDDR4X
+        return f"kein DDR5 (Apple M1 hat LPDDR4X): {cpu}"
 
     m = re.search(r"(?:^|[\s-])n(\d{2,4})\b", c)
     if m and ("intel" in c or "i3" in c or "celeron" in c or "pentium" in c or c.startswith("n")):

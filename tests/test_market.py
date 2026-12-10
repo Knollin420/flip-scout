@@ -372,3 +372,22 @@ def test_old_market_log_is_migrated(tmp_path):
     (row,) = store.listings()
     assert (row["product"], row["ok"], row["search"]) == ("RTX 3070", 1, "Marktlog")
     assert store.old_market_rows() == []  # old table is gone
+
+
+def test_first_text_check_is_slim(env, store, cfg):
+    from flip_scout.ai import build_schema
+
+    from .conftest import FakeAI, ai_answer, make_item
+
+    p = cfg.profiles["iphone"]
+    full, slim = build_schema(p), build_schema(p, slim=True)
+    assert {"zustand", "positiv", "offen"} <= set(full["properties"])
+    assert not {"zustand", "positiv", "offen"} & set(slim["properties"])
+    assert {"passt", "modell_key", "defekte", "no_go", "icloud"} <= set(slim["required"])
+    ai = FakeAI(ai_answer(modell_key="iPhone 12"))
+    pipe, vinted, _, notifier = env(ai)
+    store.add_search("iPhone", "iphone", [""])
+    pipe.run_once()
+    vinted.results[""] = [make_item(1, price=50)]
+    assert pipe.run_once().hits == 1
+    assert ai.slim == [True, False]  # slim text check, full photo check (alert texts)

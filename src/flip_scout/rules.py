@@ -276,7 +276,8 @@ def cpu_variant_problem(profile: Profile, cpu: str) -> str | None:
 # a concrete CPU model in a title (not just "i5" or "Intel")
 _TITLE_CPU = re.compile(
     r"\bi[3579]\s*-?\s*\d{4,5}[a-z]{0,2}\d?\b|\bryzen\s*[3579]\s*(?:pro\s*)?\d{4}|\bcore\s*2|\bceleron|\bpentium"
-    r"|\batom\b|\bathlon|\bamd\s*[ae]\d|\b[ae]\d-\d{4}|\bn\d{3,4}\b",
+    r"|\batom\b|\bathlon|\bamd\s*[ae]\d|\b[ae]\d{1,2}\s*-\s*\d{3,4}|\bn\d{3,4}\b"
+    r"|\b3(?:015|020|045|050|150)[eu]\b",
     re.I,
 )
 
@@ -317,9 +318,14 @@ def decide(
     passt = ai.get("passt", "unklar")
     if passt == "nein":
         return Decision(False, "KI: passt nicht")
-    if profile.no_go and ai.get("no_go"):
+    if profile.reject_flags:
+        # shared datasheet: the AI only states facts, this profile's rules decide
+        hit = [f for f in profile.reject_flags if ai.get(f) is True]
+        if hit:
+            return Decision(False, "Ausschluss: " + ", ".join(f.replace("_", " ") for f in hit))
+    elif profile.no_go and ai.get("no_go"):
         return Decision(False, f"No-Go: {ai.get('no_go_grund') or 'ja'}")
-    if profile.ok_defects and ai.get("defekte") and ai.get("defekte_ok") is False:
+    elif profile.ok_defects and ai.get("defekte") and ai.get("defekte_ok") is False:
         return Decision(False, f"Defekte nicht okay: {', '.join(ai['defekte'])}")
 
     warnings: list[str] = []
@@ -404,3 +410,19 @@ def history_verdict(prices: list[float], price: float, min_count: int, good_shar
     ordered = sorted(prices)
     limit = ordered[max(0, int(len(ordered) * good_share) - 1)]
     return "gut" if price <= limit else "mittel"
+
+
+# Owner 10.12.2026: devices that are clearly too old on the photos are not asked about.
+TOO_OLD = {
+    "laptop": {"vor 2015", "2015-2017"},  # wanted: Intel from the 8th gen (2018) on
+    "minipc": {"vor 2015", "2015-2017"},
+    "ddr5": {"vor 2015", "2015-2017", "2018-2020"},  # DDR5 laptops: 2021 and later
+}
+
+
+def age_problem(profile: Profile, ai: dict | None) -> str | None:
+    """The AI's age estimate (text + photos) rules the device out."""
+    age = (ai or {}).get("geraet_alter") or "unklar"
+    if age in TOO_OLD.get(profile.cpu_check, set()):
+        return f"laut Fotos/Text zu alt ({age})"
+    return None

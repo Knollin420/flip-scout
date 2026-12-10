@@ -72,6 +72,7 @@ class Settings:
         default_factory=lambda: [
             "festpreis",
             "fixpreis",
+            "nicht vb",
             "fix preis",
             "preis ist fix",
             "preis fix",
@@ -202,6 +203,12 @@ class Profile:
     # "Standardized" searches (one price per model): every offer under the limit is logged;
     # on willhaben a price that is not among the cheapest 30 % gets a -10 % proposal
     price_history: bool = False
+    # Shared AI datasheet (owner 10.12.2026): profiles with the same ai_profile let the AI read
+    # a listing once with that (neutral) profile; each profile then decides by its own rules.
+    ai_profile: str = ""
+    reject_flags: list[str] = field(default_factory=list)  # datasheet yes/no fields that rule out
+    defect_flags: bool = False  # this profile's AI answer has the yes/no defect fields
+    hidden: bool = False  # not offered in Telegram (e.g. a datasheet profile)
 
     def __post_init__(self) -> None:
         if not self.label:

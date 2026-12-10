@@ -79,6 +79,14 @@ Code, Commits und README auf Englisch.
 - Prompt-Caching: der Prüfauftrag pro Profil (1.300–2.200 Tokens) ist gecacht (`cache_control`),
   Kosten in `/status` inkl. Cache-Lesen (10 %) und -Schreiben (125 %).
 - NICHT gemacht (Besitzer): Vinted-Laptop-Suche pausieren, Fotos verkleinern.
+- 10.12.2026: Web-Recherche erst NACH dem Foto-Check (Fotos zeigen oft CPU/Modell/Alter) und
+  nur 1 Web-Suche pro Modell. Erste Text-Prüfung schlank (`build_schema(slim=True)`: ohne
+  zustand/positiv/offen – die Alarmtexte kommen mit dem Foto-Check), ~40 % weniger Ausgabe.
+- Gemeinsames Laptop-Datenblatt: „Laptop (sparsam)“ und „Laptop DDR5“ haben
+  `ai_profile = "laptop_datenblatt"` (verstecktes Profil, `hidden`): die KI liest jede Anzeige
+  EINMAL aus (Fakten + Ja/Nein-Felder `ai.DEFECT_FLAGS`, Zwischenspeicher 24 h pro Anzeige und
+  Stufe), jede Suche entscheidet mit ihren `reject_flags` (Laptop: startet nicht, Platine/Wasser,
+  nur Teile, Mac; DDR5: dazu gesperrt, Display, Tastatur/Touchpad, sonstiger Defekt).
 
 ## willhaben-PC-Markt (Idee des Besitzers, seit 04.12.2026)
 
@@ -208,6 +216,16 @@ Code, Commits und README auf Englisch.
 - Nachfragen bei unklarer CPU/RAM: gute Antwort → Verhandlung starten („Danke für die Antwort!“),
   unklare Antwort → NICHT melden (Besitzer 09.12.).
 - Laptop/Mini-PC: DDR3/DDR2 in der Beschreibung = raus, `model_research` an (Modellnummer im Web).
+- Alt aussehende Laptops (Besitzer 10.12.2026): KI-Feld `geraet_alter` (vor 2015 / 2015-2017 /
+  2018-2020 / ab 2021 / unklar) aus Text + Fotos; `rules.age_problem` (Laptop/Mini-PC: bis 2017
+  zu alt, DDR5: bis 2020). Zu alt und CPU unbekannt oder nur recherchiert → raus, vor Recherche
+  und ohne Nachfrage. Eine in der Anzeige genannte CPU zählt mehr als die Schätzung. Recherche
+  bekommt Titel/Text als Hinweis; mehrdeutige Namen (HP 630 vs. ProBook 630 G9) → alle
+  Generationen. Vinted-„Marke“ ist kein Modellname. CPU-Regel kennt AMD A/E-Serie in jeder
+  Schreibweise („Quad-Core A8-4500M“, „PRO A10“) und Athlon 3015e/3020e/3050U/3150U.
+- Festpreis: Wortliste (inkl. „nicht vb“) ODER KI-Feld `verhandelbar = nein` → kein
+  Preisvorschlag (über Limit: nicht melden; unter Limit: nur „noch verfügbar?“). Derselbe Text
+  geht nie zweimal an dieselbe Anzeige (`wh_sent`).
   MacBook ab 2020: 15 Zoll, DDR3 und alte Baujahre im Text = raus.
 - Aufgeräumter willhaben-Posteingang (Besitzer 10.12.2026, `willhaben_delete_chats`): Chats von
   Anzeigen, die NICHT gemeldet werden, löscht der Bot sofort (Ablehnung/Gegenangebot über

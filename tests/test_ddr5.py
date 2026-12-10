@@ -27,6 +27,8 @@ YES = [
     "AMD Ryzen AI 9 HX 370",
     "AMD Ryzen 7 260",
     "Apple M2",
+    "Apple M1 Pro",
+    "Apple M1 Max",
     "Snapdragon X Elite",
     "Intel Core i5 12th Gen",
 ]
@@ -314,3 +316,149 @@ def test_free_title_cpu_check_for_laptops(repo_config):
     assert not title_cpu_problem(lap, "Lenovo i3-1115G4")  # needs the core count: AI decides
     assert title_cpu_problem(mini, "Intel NUC i5-8259U") is None
     assert title_cpu_problem(mini, "Lenovo Tiny i5-6500T")  # desktop T / too old
+
+
+@pytest.mark.parametrize(
+    "cpu", ["AMD Quad-Core A8-4500M", "AMD PRO A10-9700E", "AMD 3020e", "AMD 3150U", "AMD E2-9000e"]
+)
+def test_old_amd_chips_in_every_spelling(cpu):
+    from flip_scout.cpu import cpu_problem
+
+    assert cpu_problem(cpu) not in (None, UNKNOWN)
+    assert ddr5_problem(cpu) not in (None, UNKNOWN)
+
+
+def test_title_check_knows_amd_3020e(repo_config):
+    assert title_cpu_problem(repo_config.profiles["laptop"], "HP 14s Laptop, AMD 3020e, 4 GB")
+    assert title_cpu_problem(repo_config.profiles["laptop_ddr5"], "HP 14s Laptop, AMD 3020e")
+
+
+LAPTOP = Profile(
+    key="lap",
+    cpu_check="laptop",
+    model_research=True,
+    ai_check="Laptop",
+    max_prices={"Laptop": 100},
+)
+
+
+def age_run(env, store, cfg, answers, research=None, title="Laptop"):
+    cfg.profiles["lap"] = LAPTOP
+    ai = FakeAI(*answers)
+    if research is not None:
+        ai.research_answer = research
+    pipe, vinted, _, notifier = env(ai)
+    store.add_search("Lap", "lap", [""])
+    pipe.run_once()
+    vinted.results[""] = [make_item(1, title=title, price=50)]
+    hits = pipe.run_once().hits
+    return hits, ai, store.listings()[0]
+
+
+def lap_answer(**kw):
+    base = {
+        "modell_key": "Laptop",
+        "cpu": "",
+        "cpu_kerne": 0,
+        "geraet_modell": "",
+        "geraet_alter": "unklar",
+        "verhandelbar": "unklar",
+    }
+    return ai_answer(**{**base, **kw})
+
+
+def test_old_looking_laptop_is_dropped_before_research(env, store, cfg):
+    hits, ai, row = age_run(
+        env, store, cfg, [lap_answer(geraet_modell="HP 630", geraet_alter="vor 2015")]
+    )
+    assert hits == 0 and ai.researched == [] and len(ai.calls) == 1
+    assert "zu alt (vor 2015)" in row["reason"]
+
+
+def test_old_look_on_the_photos_saves_the_research(env, store, cfg):
+    research = {"gefunden": True, "cpus": ["Intel Core i7-1265U"], "ram_typen": ["DDR4"]}
+    answers = [
+        lap_answer(geraet_modell="HP 630"),
+        lap_answer(geraet_modell="HP 630", geraet_alter="vor 2015"),
+    ]
+    hits, ai, row = age_run(env, store, cfg, answers, research)
+    assert hits == 0 and ai.researched == []  # photos showed the age: no web search
+    assert row["reason"].startswith("Foto-Check: laut Fotos/Text zu alt")
+
+
+def test_research_runs_after_the_photo_check(env, store, cfg):
+    research = {"gefunden": True, "cpus": ["Intel Core i5-8350U"], "ram_typen": ["DDR4"]}
+    answers = [lap_answer(geraet_modell="Lenovo T480"), lap_answer(geraet_modell="Lenovo T480")]
+    hits, ai, row = age_run(env, store, cfg, answers, research)
+    assert ai.researched == ["Lenovo T480"] and [n for *_, n in ai.calls] == [0, 3]
+    assert hits == 1
+
+
+def test_cpu_named_in_the_listing_beats_the_age_guess(env, store, cfg):
+    answers = [lap_answer(cpu="Intel Core i5-8350U", cpu_kerne=4, geraet_alter="2015-2017")]
+    hits, ai, row = age_run(env, store, cfg, answers)
+    assert hits == 1
+
+
+def test_shared_datasheet_one_ai_read_two_decisions(env, store, cfg):
+    sheet = Profile(
+        key="sheet",
+        cpu_check="ddr5",
+        model_research=True,
+        defect_flags=True,
+        hidden=True,
+        ai_check="Laptop",
+        max_prices={"Laptop": 9999},
+    )
+    cheap = Profile(
+        key="cheap",
+        cpu_check="laptop",
+        ai_profile="sheet",
+        ai_check="x",
+        reject_flags=["startet_nicht", "ist_mac"],
+        max_prices={"Laptop": 300},
+    )
+    strict = Profile(
+        key="strict",
+        cpu_check="ddr5",
+        ai_profile="sheet",
+        ai_check="x",
+        reject_flags=["startet_nicht", "display_defekt"],
+        max_prices={"Laptop": 300},
+    )
+    cfg.profiles.update(sheet=sheet, cheap=cheap, strict=strict)
+    facts = lap_answer(
+        cpu="Intel Core i5-1235U",
+        cpu_kerne=10,
+        ram_typ="DDR5",
+        geraet_alter="ab 2021",
+        display_defekt=True,
+        startet_nicht=False,
+        ist_mac=False,
+    )
+    ai = FakeAI(facts)
+    pipe, vinted, _, notifier = env(ai)
+    store.add_search("A", "cheap", [""])
+    store.add_search("B", "strict", [""])
+    pipe.run_once()
+    item = make_item(1, title="Dell Latitude", price=200)
+    vinted.results[""] = [item]
+    # 1 hit: search A accepts a broken display, search B (display_defekt) rules it out
+    assert pipe.run_once().hits == 1
+    assert {c[0] for c in ai.calls} == {"sheet"}  # the AI always read the datasheet
+    assert len(ai.calls) == 2  # text + photos once, reused by the second search
+    assert notifier.hits and "Dell Latitude" in notifier.hits[0]  # only search A reported
+
+
+def test_hidden_profiles_are_not_offered(cfg, store):
+    from flip_scout.bot import TelegramBot
+
+    class API:
+        def call(self, *a, **k):
+            self.last = (a, k)
+
+    cfg.profiles["sheet"] = Profile(key="sheet", hidden=True)
+    bot = TelegramBot(cfg, store, API(), "1")
+    bot.new_search_from_link("https://www.vinted.at/catalog?search_text=laptop")
+    keyboard = bot.api.last[0][1]["reply_markup"]["inline_keyboard"]
+    assert not any("sheet" in b["callback_data"] for row in keyboard for b in row)

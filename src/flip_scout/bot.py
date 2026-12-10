@@ -279,6 +279,7 @@ class TelegramBot:
         buttons = [
             [_btn(f"{p.emoji} {p.label}", f"np:{pending_id}:{key}")]
             for key, p in self.cfg.profiles.items()
+            if not p.hidden
         ]
         buttons.append([_btn("❌ Abbrechen", f"nx:{pending_id}")])
         self.send(
@@ -550,6 +551,7 @@ class TelegramBot:
                     )
                 ]
                 for key, p in self.cfg.profiles.items()
+                if not p.hidden
             ]
             buttons.append([_btn("⬅️ Zurück", f"s:{i}")])
             self.show(message, "Welche Art von Suche?", buttons)

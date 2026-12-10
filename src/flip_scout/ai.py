@@ -38,7 +38,29 @@ class AIResponse:
     cache_write_tokens: int = 0  # written to the cache (cost 125 % once)
 
 
-def build_schema(profile: Profile) -> dict:
+AGE_CLASSES = ["vor 2015", "2015-2017", "2018-2020", "ab 2021", "unklar"]
+
+# yes/no facts of a laptop datasheet; which of them rule a listing out decides each
+# profile's reject_flags (rules.py), not the AI
+DEFECT_FLAGS = {
+    "startet_nicht": "startet nicht, kein Lebenszeichen, auch extern kein Bild",
+    "platine_oder_wasserschaden": "Mainboard-/Platinendefekt oder Wasserschaden",
+    "nur_teile_ungetestet": "ausdrücklich ungetestet, 'für Bastler' oder nur für Teile",
+    "gesperrt": "BIOS-Passwort, iCloud-/Konto-Sperre oder Windows-Konto nicht entfernbar",
+    "display_defekt": "Display gebrochen, Streifen, Pixelfehler oder kein Bild am Display",
+    "tastatur_oder_touchpad_defekt": "Tastatur, einzelne Tasten oder Touchpad defekt",
+    "sonstiger_defekt": "anderer Funktionsdefekt (Anschlüsse, Scharnier, Lautsprecher, WLAN, "
+    "Lüfter …) – NICHT: Kratzer/Gebrauchsspuren, schwacher Akku, fehlendes Ladegerät/SSD/RAM",
+    "ist_mac": "ein Apple MacBook bzw. ein Gerät mit macOS",
+}
+
+
+BRIEFING_FIELDS = ("zustand", "positiv", "offen")  # only for the alert text
+
+
+def build_schema(profile: Profile, slim: bool = False) -> dict:
+    """slim: the first text check only needs what the rules decide on – the texts for the
+    alert (zustand, positiv, offen) come with the photo check (fewer output tokens)."""
     model_keys = [*profile.max_prices.keys(), NO_MODEL]
     text_list = {"type": "array", "items": {"type": "string"}}
     props = {
@@ -59,10 +81,18 @@ def build_schema(profile: Profile) -> dict:
         props["cpu_kerne"] = {"type": "integer"}
     if profile.cpu_check and profile.model_research:
         props["geraet_modell"] = {"type": "string"}
+    if profile.cpu_check:
+        props["geraet_alter"] = {"type": "string", "enum": AGE_CLASSES}
+    props["verhandelbar"] = {"type": "string", "enum": ["ja", "nein", "unklar"]}
+    if profile.defect_flags:
+        for flag in DEFECT_FLAGS:
+            props[flag] = {"type": "boolean"}
     if profile.cpu_check == "ddr5":
         props["ram_typ"] = {"type": "string", "enum": RAM_TYPES}
     if profile.min_units:
         props["stueckzahl"] = {"type": "integer"}
+    if slim:
+        props = {k: v for k, v in props.items() if k not in BRIEFING_FIELDS}
     return {
         "type": "object",
         "properties": props,
@@ -149,13 +179,23 @@ def build_system(profile: Profile) -> str:
                 "CPU haben trotzdem DDR4. Sonst 'unbekannt'. Fehlender RAM ist kein Grund für "
                 "passt = 'nein'; ob der RAM-Typ passt, entscheidest NICHT du.",
             ]
+        parts += [
+            "geraet_alter: wann das Gerät ungefähr erschienen ist, aus Text UND Fotos: "
+            "Windows 7/Vista/XP oder ein altes Windows-8-Startbild, sehr dicker Bildschirmrand, "
+            "DVD-Laufwerk, VGA-Anschluss, wechselbarer Akku unten, glänzendes Plastikgehäuse, "
+            "alte Aufkleber ('Intel Core i5 Inside' im alten Design, 'AMD Vision', Windows-7-"
+            "Sticker), Pentium/Celeron/Core-2-Aufkleber sprechen für 'vor 2015'; schmale "
+            "Ränder, USB-C, Windows 11, Fingerabdrucksensor für neuere. 'unklar', wenn es "
+            "nicht deutlich ist. Nichts erfinden: lieber 'unklar' als raten.",
+        ]
         if profile.model_research:
             parts += [
                 "geraet_modell: die genaue Modellbezeichnung des Geräts, wie sie in Text oder "
                 "auf den Fotos steht, mit Serie, Generation oder Typnummer (z.B. 'Lenovo "
                 "ThinkPad E14 Gen 4', 'HP 255 G9', 'ASUS Vivobook 15 X1504ZA', 'Dell Latitude "
                 "5430'). '' wenn nur Marke oder grobe Serie bekannt ist ('HP Laptop', 'Lenovo "
-                "IdeaPad'). Nichts erfinden.",
+                "IdeaPad'). Die bei Vinted gewählte Marke ('Marke: …') ist oft falsch und ist "
+                "KEINE Modellbezeichnung. Nichts erfinden.",
             ]
     if profile.min_units:
         parts += [
@@ -181,6 +221,17 @@ def build_system(profile: Profile) -> str:
         "- no_go / no_go_grund: siehe NO-GOS ('' wenn keins)."
         if profile.no_go
         else "- no_go: immer false, no_go_grund: ''.",
+        "- verhandelbar: 'nein', wenn der Verkäufer Verhandeln ausschließt (z.B. 'Festpreis', "
+        "'Preis ist nicht VB', 'keine Preisvorschläge', 'nicht verhandelbar', 'Preis fix', "
+        "'bitte keine Angebote'); 'ja', wenn er VB oder Angebote erwähnt; sonst 'unklar'.",
+        *(
+            [
+                "- Ja/Nein-Felder (true nur, wenn Text oder Fotos es klar zeigen, sonst false):",
+                *[f"  - {k}: {v}" for k, v in DEFECT_FLAGS.items()],
+            ]
+            if profile.defect_flags
+            else []
+        ),
         "- positiv: was gut ist (max. 3).",
         "- offen: was unklar ist = Fragen an den Verkäufer (max. 3).",
     ]
@@ -224,7 +275,11 @@ RESEARCH_SYSTEM = (
     "- ram_typen: der Arbeitsspeicher-Typ laut Datenblatt (z.B. 'DDR4', 'DDR5', 'LPDDR5'). Gab "
     "es Varianten mit verschiedenem Typ, alle auflisten. Leer, wenn nicht gefunden.\n"
     "- quelle: die URL, aus der die Angabe stammt ('' wenn keine).\n"
-    "Höchstens 2 Suchen. Nichts erfinden: lieber gefunden = false."
+    "ACHTUNG mehrdeutige Namen: Viele Modellnamen gab es in mehreren Generationen (z.B. 'HP 630' "
+    "von 2011 und 'HP ProBook 630 G9' von 2022, 'Pavilion' seit 2005). Nimm nur das Modell, das "
+    "zur Anzeige passt (Hinweise: Betriebssystem, Baujahr, Ausstattung im Zusatz). Ist das nicht "
+    "eindeutig, liste die CPUs ALLER passenden Generationen auf.\n"
+    "Genau eine Suche. Nichts erfinden: lieber gefunden = false."
 )
 
 
@@ -303,6 +358,7 @@ class AIChecker:
         item: Item,
         images: list[tuple[bytes, str]] | None = None,
         focus: str = "",
+        slim: bool = False,
     ) -> AIResponse:
         """focus: extra instruction for this check (e.g. what to look for on the photos)."""
         import anthropic
@@ -344,7 +400,9 @@ class AIChecker:
                     }
                 ],
                 messages=[{"role": "user", "content": content}],
-                output_config={"format": {"type": "json_schema", "schema": build_schema(profile)}},
+                output_config={
+                    "format": {"type": "json_schema", "schema": build_schema(profile, slim)}
+                },
             )
         except (
             anthropic.RateLimitError,
@@ -422,7 +480,7 @@ class AIChecker:
                 thinking={"type": "disabled"},
                 system=RESEARCH_SYSTEM,
                 messages=[{"role": "user", "content": task}],
-                tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 2}],
+                tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 1}],
                 output_config={"format": {"type": "json_schema", "schema": RESEARCH_SCHEMA}},
             )
         except (

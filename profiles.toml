@@ -445,6 +445,8 @@ check_icloud = false
 label = "Laptop (sparsam)"
 emoji = "🔋"
 cpu_check = "laptop"
+ai_profile = "laptop_datenblatt"  # KI liest den Laptop einmal aus (gemeinsam mit Laptop DDR5)
+reject_flags = ["startet_nicht", "platine_oder_wasserschaden", "nur_teile_ungetestet", "ist_mac"]
 ask_seller = true             # willhaben: CPU auch nach allen Fotos unklar -> Verkäufer fragen
 full_photo_check = true       # CPU unklar: KI prüft ALLE Fotos (Aufkleber, Typenschild, Systeminfo)
 exclude = ["für teile", "chromebook", "chrome book", "mediatek", "snapdragon", "celeron",
@@ -474,6 +476,9 @@ cpu_other_key = "andere sparsame CPU"
 [profile.laptop_ddr5]
 label = "Laptop mit DDR5"
 emoji = "⚡"
+ai_profile = "laptop_datenblatt"  # KI liest den Laptop einmal aus (gemeinsam mit Laptop sparsam)
+reject_flags = ["startet_nicht", "platine_oder_wasserschaden", "nur_teile_ungetestet", "gesperrt",
+  "display_defekt", "tastatur_oder_touchpad_defekt", "sonstiger_defekt"]
 cpu_check = "ddr5"            # Laptop muss DDR5/LPDDR5 nutzen (DDR5-CPU allein reicht nicht);
                               # RAM darf fehlen, wenn der Laptop für DDR5 gebaut ist
 model_research = true         # RAM-Typ nicht in der Anzeige, aber genaues Modell: KI sucht im Web
@@ -638,3 +643,26 @@ check_icloud = false
 
 [profile.ssd.max_prices]
 "SSD ab 960 GB" = 50
+
+[profile.laptop_datenblatt]
+# Nur für die KI: gemeinsames Datenblatt für "Laptop (sparsam)" und "Laptop DDR5" (ein KI-Aufruf
+# pro Anzeige). Die KI liest nur Fakten aus; welche Defekte okay sind, entscheiden die
+# reject_flags der beiden Suchen.
+label = "Laptop-Datenblatt (nur KI)"
+emoji = "📋"
+hidden = true
+cpu_check = "ddr5"            # damit CPU, RAM-Typ und Alter ausgelesen werden
+model_research = true         # damit die Modellbezeichnung ausgelesen wird
+defect_flags = true
+ai_check = """Ein kompletter Laptop/Notebook (alle Marken, Windows, Linux oder macOS). passt = 'nein' bei
+Chromebook, Tablet ohne Tastatur, Desktop-PC, Einzelteilen (nur Display, nur Mainboard, nur
+Gehäuse), Zubehör (Dockingstation, Netzteil, Tasche) und Suchanzeigen. Fehlendes Ladegerät,
+fehlende SSD oder fehlender RAM sind KEIN Defekt. modell_key: 'Laptop', wenn es ein solcher
+Laptop ist, sonst 'keins'. Ob der Laptop für den Käufer passt (Prozessor, Defekte), entscheidest
+NICHT du: Lies nur die Fakten aus und fülle die Ja/Nein-Felder."""
+ok_defects = []
+no_go = []
+check_icloud = false
+
+[profile.laptop_datenblatt.max_prices]
+"Laptop" = 9999

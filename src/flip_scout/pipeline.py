@@ -26,6 +26,7 @@ from .rules import (
     RAM_UNKNOWN,
     UNKNOWN_PROBLEMS,
     Decision,
+    age_problem,
     capacity_problem,
     cpu_check_problem,
     cpu_variant_problem,
@@ -109,6 +110,7 @@ class Pipeline:
         self.catalog = None  # components.Catalog: product names for the price model
         self._last_ai: dict | None = None
         self._convs: list[dict] = []  # willhaben conversations of the current inbox check
+        self._sheet_cache: dict = {}  # shared AI datasheets: key -> (time, AIResponse)
         self.ai = ai
         self.notifier = notifier
         self.sleep = sleep
@@ -419,7 +421,8 @@ class Pipeline:
             if not self.ai_budget_left():
                 return self._skip(search, item, "KI nicht verfügbar oder Tageslimit erreicht")
             try:
-                text_check = self._ai(profile, item, [])
+                # the photo check follows anyway: the first check is slim (no alert texts)
+                text_check = self._ai(profile, item, [], slim=profile.photo_check)
             except AIUnavailable as exc:
                 return self._skip(search, item, f"KI-Fehler: {exc}")
             decision = decide(
@@ -428,12 +431,11 @@ class Pipeline:
             if not decision.notify:
                 return self._skip(search, item, f"Text-Check: {decision.reason}")
             ai_data = text_check.data
-            researched = self._research(profile, item, ai_data, full_text, warnings)
-            if researched:
-                decision = decide(profile, search, item.price, ai_data, final=False, text=full_text)
-                if not decision.notify:
-                    return self._skip(search, item, f"Recherche: {decision.reason}")
+            if old := self._old_device(profile, ai_data, {}, full_text):
+                return self._skip(search, item, f"Text-Check: {old}")  # before any research
+            researched: dict = {}
             if not profile.photo_check:
+                researched = self._research(profile, item, ai_data, full_text, warnings)
                 decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
                 if not decision.notify:
                     return self._skip(search, item, f"Text-Check: {decision.reason}")
@@ -451,7 +453,13 @@ class Pipeline:
                     ai_data = self._ai(profile, item, photos).data
                 except AIUnavailable as exc:
                     warnings.append(f"⚠️ Foto-Check fehlgeschlagen ({exc})")
-                self._keep_research(profile, ai_data, researched)  # photos showed nothing new
+            if old := self._old_device(profile, ai_data, {}, full_text):
+                return self._skip(search, item, f"Foto-Check: {old}")
+            # web research only now (owner 10.12.2026): the photos often show the CPU, the
+            # model number or the age already, so many searches are not needed any more
+            researched = self._research(profile, item, ai_data, full_text, warnings)
+            if old := self._old_device(profile, ai_data, researched, full_text):
+                return self._skip(search, item, f"Recherche: {old}")
             decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
             # all photos only on willhaben (owner 09.12.2026): only there the bot can ask the
             # seller afterwards; on Vinted an unclear CPU/RAM type is simply not reported
@@ -464,6 +472,8 @@ class Pipeline:
                     profile, item, ai_data, researched, full_text, warnings
                 )
                 decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
+                if old := self._old_device(profile, ai_data, researched, full_text):
+                    return self._skip(search, item, f"alle Fotos: {old}")  # never ask then
                 if not decision.notify:
                     if self._ask_seller(search, profile, item, ai_data, full_text):
                         return self._skip(search, item, "unklar – Verkäufer gefragt")
@@ -493,11 +503,29 @@ class Pipeline:
         return [p for url in item.photo_urls[:count] if (p := item.photo_cache.get(url))]
 
     def _ai(
-        self, profile: Profile, item: Item, photos: list[tuple[bytes, str]], focus: str = ""
+        self,
+        profile: Profile,
+        item: Item,
+        photos: list[tuple[bytes, str]],
+        focus: str = "",
+        slim: bool = False,
     ) -> AIResponse:
         assert self.ai is not None
+        cache_key = None
+        if profile.ai_profile:
+            # shared datasheet: read once per listing, reused by every profile of the group
+            cache_key = (item.source, item.id, profile.ai_profile, len(photos), focus, slim)
+            cached = self._sheet_cache.get(cache_key)
+            if cached and self.now() - cached[0] < 86400:
+                self._last_ai = dict(cached[1].data)
+                return AIResponse(dict(cached[1].data), 0, 0)
+            profile = self.cfg.profile(profile.ai_profile)
         try:
-            resp = self.ai.check(profile, item, photos, focus=focus)
+            resp = (
+                self.ai.check(profile, item, photos, focus=focus, slim=True)
+                if slim
+                else self.ai.check(profile, item, photos, focus=focus)
+            )
         except AIRetryLater as exc:
             raise RetryItem(f"KI vorübergehend nicht erreichbar: {exc}") from exc
         except AIUnavailable as exc:
@@ -510,6 +538,10 @@ class Pipeline:
         self._count("tokens_cache_read", resp.cache_read_tokens)
         self._count("tokens_cache_write", resp.cache_write_tokens)
         self._last_ai = resp.data
+        if cache_key is not None:
+            if len(self._sheet_cache) > 2000:
+                self._sheet_cache.clear()
+            self._sheet_cache[cache_key] = (self.now(), resp)
         return resp
 
     def _research(
@@ -536,7 +568,8 @@ class Pipeline:
                 return {}
             assert self.ai is not None
             try:
-                resp = self.ai.research(model)
+                hint = f"{item.title} – {' '.join((item.description or '').split())[:400]}"
+                resp = self.ai.research(model, hint)
             except (AIUnavailable, AIRetryLater) as exc:
                 self._credit_alert(exc)
                 log.info("Recherche %r fehlgeschlagen: %s", model, exc)
@@ -575,6 +608,23 @@ class Pipeline:
             warnings.append(f"🌐 Recherche {model}: {' · '.join(p for p in parts if p)}{source}")
         self._keep_research(profile, ai_data, settled)
         return settled
+
+    def _old_device(
+        self, profile: Profile, ai_data: dict | None, researched: dict, text: str
+    ) -> str | None:
+        """Owner 10.12.2026: clearly too old on the photos/in the text -> out, without asking
+        or researching. A CPU the listing itself names (text, sticker, screenshot) still
+        decides; a CPU that only comes from the web research does not (research can pick a
+        newer model of the same name, e.g. 'HP 630' -> ProBook 630 G9)."""
+        problem = age_problem(profile, ai_data)
+        if not problem:
+            return None
+        researched_cpu = researched.get("cpu")
+        if researched_cpu and (ai_data or {}).get("cpu") == researched_cpu:
+            return f"{problem}; recherchierte CPU {researched_cpu} passt nicht dazu"
+        if cpu_check_problem(profile, ai_data or {}, text) in UNKNOWN_PROBLEMS:
+            return problem
+        return None
 
     FULL_PHOTO_FOCUS = (
         "Bisher unklar: {what}. Sieh dir JEDES Foto genau an und lies alles ab, was dazu "
@@ -676,13 +726,19 @@ class Pipeline:
         auto_message: bool = True,
     ) -> bool:
         limit = proposal = None
+        fixed = None
         if item.source == "willhaben":
             limit, proposal = self._deal_terms(item, ai_data)
-            if proposal is not None:
-                fixed = fixed_price_word(
-                    f"{item.title}\n{item.description}",
-                    self.cfg.settings.willhaben_fixed_price_words,
-                )
+            # fixed price: the word list, or the AI read it ("Der Preis ist nicht VB")
+            fixed = fixed_price_word(
+                f"{item.title}\n{item.description}",
+                self.cfg.settings.willhaben_fixed_price_words,
+            ) or (
+                "laut KI nicht verhandelbar"
+                if (ai_data or {}).get("verhandelbar") == "nein"
+                else None
+            )
+            if proposal is not None and auto_message:  # not when reporting an answer
                 if fixed:
                     return self._skip(
                         search, item, f"über deinem Limit {limit:g} € und Festpreis ({fixed!r})"
@@ -699,6 +755,8 @@ class Pipeline:
             if model and item.source == "willhaben" and proposal is None:
                 verdict = self._history_verdict(model, item.price, own_limit, item)
             self._observe(search, item, "Prüfungen bestanden", ok=True, ai=ai_data)
+        if verdict == "mittel" and fixed:
+            verdict = ""  # fixed price: no -10 % proposal, ask for availability instead
         if item.source == "willhaben" and auto_message and verdict == "mittel":
             # Owner 09.12.2026: under the limit, but not among the cheapest 30 % of the last
             # 4 weeks -> propose 10 % less and report right away (no waiting for the answer)
@@ -896,7 +954,11 @@ class Pipeline:
 
     def _wh_send(self, ad_id: int, url: str, text: str) -> bool:
         """Sends one willhaben message; counts it for the daily limit. Login expired:
-        Telegram alert once a day. False = not sent."""
+        Telegram alert once a day. False = not sent. The same text never goes twice to the
+        same listing."""
+        if " ".join(text.split()) in json.loads(self.store.get(f"wh_sent:{ad_id}") or "[]"):
+            log.info("Nachricht an %s wurde schon gesendet – nicht doppelt", ad_id)
+            return True
         try:
             self.messenger.send(ad_id, url, text)
         except WillhabenLoginExpired:

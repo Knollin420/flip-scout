@@ -523,3 +523,33 @@ def test_deleted_chats_are_recorded(env, store, cfg):
     pipe.check_seller_answers()
     (row,) = store.listings()
     assert row["chat"] == "gelöscht" and row["chat_reason"].startswith("Verkäufer lehnt ab")
+
+
+def test_ai_reads_fixed_price_no_proposal(env, store, cfg):
+    s = cfg.settings
+    s.willhaben_auto_message, s.willhaben_max_messages_per_day = True, 5
+    s.willhaben_price_factor = 1.2
+    s.willhaben_message = "Hallo {name},\nnoch verfügbar?\nvg"
+    s.willhaben_message_offer = "Hallo {name},\nwären {limit} okay?\nvg"
+    cfg.profiles["lap"] = Profile(
+        key="lap", label="Laptop", ai_check="x", photo_check=False, max_prices={"Laptop": 100}
+    )
+    ai = FakeAI(ai_answer(modell_key="Laptop", passt="ja", verhandelbar="nein"))
+    pipe, vinted, _, notifier = env(ai)
+    pipe.willhaben, pipe.messenger = vinted, Messenger()
+    store.add_search("Laptop wh", "lap", [""], source="willhaben")
+    pipe.run_once()
+    item = make_item(
+        1, title="Laptop", price=115, description="Der Preis bleibt so, bitte nicht fragen"
+    )
+    item.source, item.private, item.seller_name = "willhaben", True, "Anna"
+    vinted.results[""] = [item]
+    pipe.run_once()
+    assert pipe.messenger.sent == [] and notifier.hits == []  # above the limit + fixed: out
+    assert "laut KI nicht verhandelbar" in store.listings()[0]["reason"]
+
+
+def test_same_text_never_twice_to_the_same_listing(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    assert pipe._wh_send(1, "u", "Hallo Anna,\nnoch verfügbar?\nvg") is True
+    assert len(pipe.messenger.sent) == 1  # was already sent by the deal: not again
