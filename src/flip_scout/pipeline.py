@@ -1190,10 +1190,18 @@ class Pipeline:
         if outcome == "vorbei":
             self._close_chat(item.id, item.url, say_no=False, why="nicht mehr verfügbar")
             return True
-        if deal["kind"] == "offer" and price == deal["proposal"]:
+        if (
+            deal["kind"] == "offer"
+            and price == deal["proposal"]
+            and reply.get("preis_akzeptiert") != "ja"
+        ):
+            result = f"🤝 Kein Nein zu deinem Vorschlag {price:g} € (nicht ausdrücklich bestätigt)"
+        elif deal["kind"] == "offer" and price == deal["proposal"]:
             result = f"🤝 Verkäufer nimmt deinen Vorschlag an: {price:g} €"
         elif deal["kind"] == "offer" or price != deal["asking"]:
             result = f"🤝 Gegenangebot des Verkäufers: {price:g} € (dein Limit {deal['limit']:g} €)"
+        elif reply.get("verfuegbar") != "ja":
+            result = f"🤝 Verkäufer hat geantwortet, kein Nein – Anzeigenpreis {price:g} €"
         else:
             result = f"🤝 Noch verfügbar zum Anzeigenpreis {price:g} €"
         notes = [result, f"💬 {item.seller_name or 'Verkäufer'}: „{quoted}“", *deal["warnings"]]
@@ -1314,7 +1322,7 @@ class Pipeline:
             if not answers or len(answers) <= data.get("seen", 0):
                 if self.now() - data["asked_ts"] > wait:
                     self.store.delete(key)
-                    log.info("Keine (klare) Antwort zu %s – vergessen, Chat gelöscht", ad_id)
+                    log.info("Keine (klare) Antwort zu %s – vergessen", ad_id)
                     self._close_chat(ad_id, data["item"]["url"], say_no=False, why="keine Antwort")
                 continue
             try:

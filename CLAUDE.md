@@ -204,7 +204,8 @@ Code, Commits und README auf Englisch.
   Limit → Preisvorschlag −20 % (`willhaben_message_offer`). Antwort: KI liest nur Daten
   (`AIChecker.parse_reply`), `rules.deal_outcome` entscheidet: angenommen / Gegenangebot ≤ Limit /
   verfügbar → Telegram mit „🤝 …“; Ablehnung oder Gegenangebot > Limit → `willhaben_no_interest`;
-  verkauft → still; unklar → auf weitere Antwort warten (48 h). Offen in `kv` `wh_deal:<ad_id>`.
+  verkauft → still; jede andere Antwort ohne Nein (z.B. Reservierung, Abholtermin) = Preis okay → melden
+  (Besitzer 10.12.2026; „🤝 Kein Nein zu deinem Vorschlag …“). Offen in `kv` `wh_deal:<ad_id>`.
   Kann der Bot nicht schreiben (Nachrichten aus, Tageslimit, Login) → sofort melden mit
   „✉️ Nicht verhandelt: Grund“. Vinted/Kleinanzeigen melden weiter sofort.
 - 30-%-Regel (Besitzer 09.12.2026): Profile mit `price_history` (GPU, Ryzen, iPhone, Pixel,

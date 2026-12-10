@@ -381,7 +381,8 @@ def deal_outcome(
     kind 'available' (price within the limit, we asked if it is still available) or
     'offer' (price above the limit, we proposed `proposal`).
     Returns ('melden', price) -> Telegram; ('absagen', None) -> polite no;
-    ('vorbei', None) -> sold/gone, nothing to say; ('warten', None) -> answer unclear."""
+    ('vorbei', None) -> sold/gone, nothing to say. Any other answer (no clear no) counts
+    as yes; 'warten' is no longer returned."""
     available = reply.get("verfuegbar", "unklar")
     accepted = reply.get("preis_akzeptiert", "unklar")
     counter = float(reply.get("gegenangebot_eur") or 0)
@@ -391,15 +392,12 @@ def deal_outcome(
         if limit is not None and counter <= limit:
             return "melden", counter
         return "absagen", None
+    # owner 10.12.2026: any answer that does not say no means the price is okay
     if kind == "offer":
-        if accepted == "ja":
-            return "melden", proposal
         if accepted == "nein":
             return "absagen", None
-        return "warten", None
-    if available == "ja":
-        return "melden", asking
-    return "warten", None
+        return "melden", proposal
+    return "melden", asking
 
 
 def history_verdict(prices: list[float], price: float, min_count: int, good_share: float) -> str:

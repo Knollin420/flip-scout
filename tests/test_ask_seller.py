@@ -252,16 +252,14 @@ def test_sold_is_dropped_quietly(env, store, cfg):
     assert notifier.hits == [] and len(pipe.messenger.sent) == 1
 
 
-def test_unclear_answer_waits_for_more(env, store, cfg):
+def test_answer_without_no_counts_as_yes(env, store, cfg):
+    # owner 10.12.2026: any reply that does not decline means the price is okay
     pipe, notifier, ai = deal_env(env, store, cfg, price=115)
-    ai.answers = [reply(), reply(akzeptiert="ja")]
-    pipe.messenger.answers[1] = ["wann könntest du kommen?"]
-    assert pipe.check_seller_answers() == 0 and notifier.hits == []
-    calls = len(ai.calls)
-    pipe.check_seller_answers()  # same answer again: no new AI call
-    assert len(ai.calls) == calls
-    pipe.messenger.answers[1] = ["wann könntest du kommen?", "90 passt übrigens"]
-    assert pipe.check_seller_answers() == 1 and "nimmt deinen Vorschlag an" in notifier.hits[0]
+    ai.answers = [reply(verfuegbar="ja")]
+    pipe.messenger.answers[1] = ["kannst morgen abholen, ich reserviere es dir"]
+    assert pipe.check_seller_answers() == 1
+    assert "Kein Nein zu deinem Vorschlag 90 €" in notifier.hits[0]
+    assert store.get("wh_deal:1") is None
 
 
 def test_deal_outcome_rules():
@@ -272,7 +270,9 @@ def test_deal_outcome_rules():
     assert deal_outcome("offer", reply(akzeptiert="ja"), 115, 90, 100) == ("melden", 90)
     assert deal_outcome("offer", reply(akzeptiert="nein"), 115, 90, 100) == ("absagen", None)
     assert deal_outcome("offer", reply(verfuegbar="nein"), 115, 90, 100) == ("vorbei", None)
-    assert deal_outcome("offer", reply(verfuegbar="ja"), 115, 90, 100) == ("warten", None)
+    assert deal_outcome("offer", reply(verfuegbar="ja"), 115, 90, 100) == ("melden", 90)
+    assert deal_outcome("offer", reply(), 115, 90, 100) == ("melden", 90)
+    assert deal_outcome("available", reply(), 80, None, 100) == ("melden", 80)
 
 
 # --- 30 % rule (owner 09.12.2026) ------------------------------------------------
