@@ -79,9 +79,8 @@ def test_chipsets_ssd_ram():
     assert find_ssds("Crucial MX500 500GB SSD", CATALOG) == ["SSD SATA 500 GB"]
     assert find_ssds("WD Blue 1TB HDD", CATALOG) == []
     row = market_row(item(9, "WD Blue SSD 500GB M.2 2280", 30, "5869"), CATALOG, 0)
-    assert row["kind"] == "storage" and json.loads(row["components"]) == {
-        "ssd": ["SSD NVMe 500 GB"]
-    }
+    assert row["kind"] == "ssd" and json.loads(row["components"]) == {"ssd": ["SSD NVMe 500 GB"]}
+    assert row["product"] == "SSD NVMe 500 GB" and row["ok"] == 1
     assert find_ram("Corsair Vengeance 2x8GB DDR4 3200") == ["DDR4 16 GB"]
     assert find_ram("32GB DDR5 6000") == ["DDR5 32 GB"]
     assert find_ram("Ripjaws V 32GB DDR4, nicht für DDR5-Boards") == []
@@ -178,8 +177,9 @@ def test_logger_and_price_stats():
     assert logger.scan(now=1000) == 5 and client.calls == [{"path": "a", "rows": 100}]
     assert logger.scan(now=1100) == 0  # already logged
     stats = price_stats(store, days=1, now=2000)
-    assert stats["RTX 3060"] == {"count": 2, "min": 180, "q": 180, "good": 180, "median": 190}
-    pc = store.market_rows(kind="pc")[0]
+    st = stats["RTX 3060"]
+    assert (st["count"], st["min"], st["q"], st["good"], st["median"]) == (2, 180, 180, 180, 190)
+    pc = store.listings(kind="pc")[0]
     assert pc["components"] == {"cpu": ["i5-12400"], "gpu": ["RTX 3060"]}
 
 
@@ -224,7 +224,7 @@ def test_junk_is_left_out_of_prices():
         item(8, "RTX 5080 mit Verpackung", 950, "5882"),
     ]
     for r in rows:
-        store.market_add(market_row(r, CATALOG, 1000))
+        store.listing_upsert(market_row(r, CATALOG, 1000))
     stats = price_stats(store, days=1, now=2000)
     assert stats["RTX 5080"]["count"] == 2 and stats["RTX 5080"]["min"] == 950
     assert "RTX 5090" not in stats
@@ -233,7 +233,7 @@ def test_junk_is_left_out_of_prices():
 def test_outliers_far_below_the_median_do_not_count():
     store = Store(":memory:")
     for n, price in enumerate([300, 320, 310, 290, 15]):
-        store.market_add(market_row(item(n, "RTX 3070", price, "5882"), CATALOG, 1000))
+        store.listing_upsert(market_row(item(n, "RTX 3070", price, "5882"), CATALOG, 1000))
     assert price_stats(store, days=1, now=2000)["RTX 3070"]["min"] == 290
 
 
@@ -241,7 +241,7 @@ def test_quantile_is_the_cheapest_ten_percent():
     store = Store(":memory:")
     for n in range(20):
         row = market_row(item(n, "RTX 3060", 100 + 10 * n, "5882"), CATALOG, 1000)
-        store.market_add(row)
+        store.listing_upsert(row)
     s = price_stats(store, days=1, now=2000)["RTX 3060"]
     assert s["q"] == 120 and s["min"] == 100  # 10 % of 20 = the 3rd cheapest
 
@@ -263,7 +263,7 @@ def test_part_cheap_only_in_the_cheapest_five_percent():
 
     store = Store(":memory:")
     for n in range(40):
-        store.market_add(market_row(item(n, "RTX 3060", 100 + 5 * n, "5882"), CATALOG, 1000))
+        store.listing_upsert(market_row(item(n, "RTX 3060", 100 + 5 * n, "5882"), CATALOG, 1000))
     stats = price_stats(store, days=1, now=2000)
     assert stats["RTX 3060"]["good"] == 110  # 5 % of 40 = the 3rd cheapest
     assert part_is_cheap("RTX 3060", 110, stats, CATALOG) is True
@@ -315,3 +315,60 @@ def test_ssd_capacity_free_check(repo_config):
     assert not capacity_problem(ssd, "WD Blue 1,5 TB")
     assert not capacity_problem(ssd, "Samsung SSD gebraucht")  # no size: the AI checks
     assert not capacity_problem(repo_config.profiles["gpu"], "RTX 3060 12GB")  # option off
+
+
+def test_rejected_listings_are_kept_but_not_counted(env, store, cfg):
+    from .conftest import FakeAI, ai_answer, make_item
+
+    pipe, vinted, _, _ = env(FakeAI(ai_answer(passt="nein")))
+    store.add_search("iPhone", "iphone", [""])
+    pipe.run_once()
+    vinted.results[""] = [
+        make_item(1, title="iPhone Hülle", price=10),
+        make_item(2, title="iPhone 13 Pro", price=50),
+    ]
+    pipe.run_once()
+    rows = {r["ad_id"]: r for r in store.listings()}
+    assert rows[1]["stage"] == "Ausschlusswort im Titel" and rows[1]["ok"] == 0
+    assert rows[2]["stage"] == "Text-Check" and rows[2]["ok"] == 0
+    assert price_stats(store, days=1, source=None, private_only=False) == {}
+
+
+def test_verdict_bands_and_market_answer():
+    from flip_scout.market import market_answer, verdict
+
+    store = Store(":memory:")
+    import time as _t
+
+    now = _t.time()
+    for n, price in enumerate([200, 210, 220, 230, 240, 250, 260, 270, 280, 290]):
+        store.listing_upsert(market_row(item(n, "RTX 3070", price, "5882"), CATALOG, now))
+    st = price_stats(store, days=1)["RTX 3070"]
+    assert (st["p30"], st["p70"]) == (220, 270)
+    assert verdict(st, 215) == "günstig" and verdict(st, 250) == "Standard"
+    assert verdict(st, 275) == "teuer" and verdict({"count": 3}, 100) == ""
+    text = market_answer(store, "rtx 3070 215")
+    assert "willhaben Wien: 10 Angebote" in text and "🟢 günstig" in text
+
+
+def test_old_market_log_is_migrated(tmp_path):
+    import sqlite3
+
+    from flip_scout.market import migrate_old_market
+
+    db = tmp_path / "old.db"
+    store = Store(db)
+    con = sqlite3.connect(db)
+    con.executescript(
+        "CREATE TABLE market (ad_id INTEGER PRIMARY KEY, source TEXT, kind TEXT, title TEXT,"
+        " price REAL, condition TEXT, private INTEGER, location TEXT, published REAL,"
+        " first_seen REAL, components TEXT, url TEXT, text TEXT);"
+        "INSERT INTO market VALUES (7, 'willhaben', 'gpu', 'RTX 3070', 250, 'gebraucht', 1,"
+        " 'Wien', 0, 100, '{\"gpu\": [\"RTX 3070\"]}', 'u', '');"
+    )
+    con.commit()
+    con.close()
+    assert migrate_old_market(store) == 1
+    (row,) = store.listings()
+    assert (row["product"], row["ok"], row["search"]) == ("RTX 3070", 1, "Marktlog")
+    assert store.old_market_rows() == []  # old table is gone

@@ -27,6 +27,7 @@ HELP = (
     "/menu – Suchen ansehen, ändern, pausieren, löschen\n"
     "/status – Zahlen von heute\n"
     "/nachrichten – automatische willhaben-Nachrichten (an/aus)\n"
+    "/markt rtx 3070 240 – Preise der letzten 4 Wochen, ist 240 € günstig?\n"
     "💰 /menu → Suche → „Günstigste finden“: die 3 billigsten passenden Angebote, "
     "die gerade online sind (Vinted und willhaben, auch bei pausierten Suchen)\n\n"
     "Ich melde nur Anzeigen, die NACH dem Anlegen einer Suche neu hochgeladen werden."
@@ -133,6 +134,7 @@ class TelegramBot:
                     "commands": [
                         {"command": "menu", "description": "Suchen verwalten"},
                         {"command": "status", "description": "Zahlen von heute"},
+                        {"command": "markt", "description": "Preise: /markt rtx 3070 240"},
                         {"command": "hilfe", "description": "So funktioniert's"},
                     ]
                 },
@@ -226,6 +228,10 @@ class TelegramBot:
                 return self.send("Abgebrochen.")
             if command == "/nachrichten":
                 return self.send(self.messages_command(text))
+            if command == "/markt":
+                from .market import market_answer
+
+                return self.send(market_answer(self.store, text.partition(" ")[2]))
             return self.send(HELP)
 
         if self.awaiting:

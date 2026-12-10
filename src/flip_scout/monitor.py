@@ -16,6 +16,8 @@ log = logging.getLogger(__name__)
 def cost_usd(cfg: Config, stats: dict[str, float]) -> float:
     return (
         stats.get("tokens_in", 0) * cfg.ai.price_input_per_mtok
+        + stats.get("tokens_cache_read", 0) * cfg.ai.price_input_per_mtok * 0.1
+        + stats.get("tokens_cache_write", 0) * cfg.ai.price_input_per_mtok * 1.25
         + stats.get("tokens_out", 0) * cfg.ai.price_output_per_mtok
     ) / 1_000_000 + stats.get("web_searches", 0) * cfg.ai.price_per_web_search
 

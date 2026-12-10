@@ -245,16 +245,25 @@ def test_profile_price_limit_300(repo_config):
     assert p.cpu_check == "ddr5" and price_limit(p, Search(1, "S")) == 300
 
 
-def run_photos(env, store, cfg, answers, photos, research=None):
+def run_photos(env, store, cfg, answers, photos, research=None, source="willhaben"):
     cfg.profiles["ddr5"] = replace(PROFILE, full_photo_check=True)
     ai = FakeAI(*answers)
     if research is not None:
         ai.research_answer = research
     pipe, vinted, _, notifier = env(ai)
-    store.add_search("DDR5", "ddr5", [""])
+    pipe.willhaben = vinted  # the fake serves both sources
+    store.add_search("DDR5", "ddr5", [""], source=source)
     pipe.run_once()
-    vinted.results[""] = [make_item(1, title="Laptop", price=250, photos=photos)]
+    item = make_item(1, title="Laptop", price=250, photos=photos)
+    item.source, item.private = source, True
+    vinted.results[""] = [item]
     return pipe.run_once().hits, ai, notifier
+
+
+def test_no_all_photo_check_on_vinted(env, store, cfg):
+    still = unknown(cpu="Intel Core i5-1235U", passt="unklar")
+    hits, ai, _ = run_photos(env, store, cfg, [still], photos=9, source="vinted")
+    assert hits == 0 and [n for *_, n in ai.calls] == [0, 3]  # no third, expensive check
 
 
 def test_all_photos_settle_an_unclear_laptop(env, store, cfg):
@@ -291,3 +300,17 @@ def test_ddr4_found_on_all_photos_is_dropped(env, store, cfg):
 def test_all_photo_check_only_for_the_cpu_searches(repo_config):
     on = {k for k, p in repo_config.profiles.items() if p.full_photo_check}
     assert on == {"laptop", "minipc", "laptop_ddr5"}
+
+
+def test_free_title_cpu_check_for_laptops(repo_config):
+    lap, mini = repo_config.profiles["laptop"], repo_config.profiles["minipc"]
+    assert title_cpu_problem(lap, "Lenovo ThinkPad T440 i5-4300U 8GB")
+    assert title_cpu_problem(lap, "HP Laptop Intel Celeron N4020")
+    assert title_cpu_problem(lap, "Acer Aspire AMD A6-9220")
+    assert title_cpu_problem(lap, "Dell Inspiron Ryzen 5 2500U")
+    assert not title_cpu_problem(lap, "Lenovo ThinkPad T480 i5-8250U")
+    assert not title_cpu_problem(lap, "ASUS ZenBook Duo i7-1165G7")  # 'Duo' is not Core 2 Duo
+    assert not title_cpu_problem(lap, "HP Laptop i5 16GB")  # no model number: the AI checks
+    assert not title_cpu_problem(lap, "Lenovo i3-1115G4")  # needs the core count: AI decides
+    assert title_cpu_problem(mini, "Intel NUC i5-8259U") is None
+    assert title_cpu_problem(mini, "Lenovo Tiny i5-6500T")  # desktop T / too old

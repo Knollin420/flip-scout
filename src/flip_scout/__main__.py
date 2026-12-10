@@ -114,11 +114,13 @@ def build(args: argparse.Namespace):
         kleinanzeigen=kleinanzeigen,
     )
     pipeline.market = None
-    if willhaben is not None and cfg.settings.market_log:
-        from .components import load_catalog
-        from .market import MarketLogger
+    from .components import load_catalog
+    from .market import MarketLogger, migrate_old_market
 
-        catalog = load_catalog(Path(args.config).parent / cfg.settings.catalog_file)
+    catalog = load_catalog(Path(args.config).parent / cfg.settings.catalog_file)
+    pipeline.catalog = catalog
+    migrate_old_market(store)  # one time: old market log -> one price model
+    if willhaben is not None and cfg.settings.market_log:
         pipeline.market = MarketLogger(
             store, willhaben, catalog, cfg.settings.market_paths, cfg.settings.market_rows
         )

@@ -57,14 +57,37 @@ Code, Commits und README auf Englisch.
 - Suche „MacBook ab M1 · Kleinanzeigen“ (seit 08.12.2026): Profil `macbook_m`, Air/Pro mit
   Apple-Chip bis 350 €, auch defekt (nur iCloud-Sperre schließt aus), 40 km um 38118.
 
+## Ein Preismodell (seit 09.12.2026, Wunsch des Besitzers: alles an einer Stelle)
+
+- EINE Tabelle `listings` (`store.listing_upsert`, `store.listings`): jede Anzeige, die der Bot
+  sieht – aus allen Suchen (Vinted, willhaben, Kleinanzeigen; mit Prüfergebnis `stage`/`reason`,
+  `hit`, Verhandlung `deal`/`deal_price`) und aus dem willhaben-Marktscan (PC, PC-Teile, SSDs in
+  Wien). Pro Anzeige ein Produktname (`product`): Katalogname aus dem Text (`components.toml`,
+  z.B. „Ryzen 5 5600X“), sonst der KI-Modellschlüssel des Profils (z.B. „iPhone 13 Pro“).
+  `ok = 1` = echtes Angebot des Produkts (Prüfungen bestanden oder klar erkanntes Einzelteil).
+- `market.price_stats` / `verdict`: Preisbänder pro Produkt (willhaben Wien, privat, ok, nicht
+  defekt, ohne Müll/Ausreißer): günstig ≤ günstigste 30 %, teuer ≥ teuerste 30 %, ab 5 Angeboten.
+  `/markt rtx 3070 240` in Telegram, `--market-report 28` auf dem Server.
+- Die 30-%-Regel liest dieselbe Tabelle (Produkt, unter dem Limit, Vinted + willhaben, 28 Tage).
+- Die alten Tabellen `market` und `price_log` wurden am 09.12. übernommen und gelöscht
+  (Sicherung `data/flip-scout.db.bak-*`).
+
+## KI-Kosten (09.12.2026)
+
+- „Alle Fotos prüfen“ nur auf willhaben (dort folgt die Nachfrage); Vinted: unklar = raus.
+- Kostenloser CPU-Check im Titel auch für Laptop/Mini-PC (`rules.title_cpu_problem`).
+- Prompt-Caching: der Prüfauftrag pro Profil (1.300–2.200 Tokens) ist gecacht (`cache_control`),
+  Kosten in `/status` inkl. Cache-Lesen (10 %) und -Schreiben (125 %).
+- NICHT gemacht (Besitzer): Vinted-Laptop-Suche pausieren, Fotos verkleinern.
+
 ## willhaben-PC-Markt (Idee des Besitzers, seit 04.12.2026)
 
 - Plan, Stand und offene Fragen: `docs/pc-market.md`. Formel (Prioritäten je Komponente) und
   Preisliste entscheidet der Besitzer; NICHT selbst festlegen.
-- Läuft schon: Marktlog (`market_log = true`) schreibt jede neue willhaben-Anzeige aus
-  PC-Komponenten + PCs mit (Tabelle `market`, ohne KI, nur Wien/privat wie der willhaben-
-  Client), erkannte Komponenten aus `components.toml` (Katalog = Mindestanforderungen).
-  Auswertung: `.venv/bin/python -m flip_scout --market-report 30`.
+- Läuft schon: Marktscan (`market_log = true`) schreibt jede neue willhaben-Anzeige aus
+  PC-Komponenten, PCs und internen Festplatten in die Tabelle `listings` (ohne KI, nur
+  Wien/privat), erkannte Komponenten aus `components.toml` (Katalog = Mindestanforderungen).
+  Auswertung: `.venv/bin/python -m flip_scout --market-report 28` oder `/markt` in Telegram.
 - Formel (Besitzer 04./08.12.): Teilepreis = günstigste 10 % laut Log (genaue Preise, KEINE
   Mindestpreise; unbekanntes Teil = PC nicht bewertbar); PC günstig, wenn ≤ 85 % der
   Teilesumme. Pauschal (`[flat_prices]`): Netzteil 20 € (laufender PC, Watt egal), Gehäuse
@@ -186,6 +209,22 @@ Code, Commits und README auf Englisch.
   unklare Antwort → NICHT melden (Besitzer 09.12.).
 - Laptop/Mini-PC: DDR3/DDR2 in der Beschreibung = raus, `model_research` an (Modellnummer im Web).
   MacBook ab 2020: 15 Zoll, DDR3 und alte Baujahre im Text = raus.
+- Aufgeräumter willhaben-Posteingang (Besitzer 10.12.2026, `willhaben_delete_chats`): Chats von
+  Anzeigen, die NICHT gemeldet werden, löscht der Bot sofort (Ablehnung/Gegenangebot über
+  Limit/unpassende oder unklare Antwort: erst `willhaben_no_interest`, dann löschen; verkauft
+  oder keine Antwort in 48 h: nur löschen). Gemeldete Anzeigen (`kv` `wh_watch:<ad_id>`): hat der
+  Besitzer nach `willhaben_followup_hours` (24 h) nicht selbst im Chat geschrieben → Absage
+  (nur wenn Anzeige noch `active`) und Chat löschen; schreibt er selbst → bleibt. Löschen =
+  `DELETE /webapi/chat-api/v1/conversations` mit `{"ids": [...]}` (wie der Papierkorb-Knopf).
+- Äußerste Vorsicht beim Löschen (Besitzer 10.12.): Vor jedem Absagen/Löschen liest die KI den
+  ganzen Chat (`AIChecker.check_chat`) mit Anlass und Absendern („Käufer (Programm)“ = Texte aus
+  `kv` `wh_sent:<ad_id>`, „Käufer (selbst)“, „Verkäufer“): `loeschen` (nichts ausgemacht oder
+  schon ohne Kauf beendet, auch wenn der Besitzer selbst abgesagt hat), `gekauft` (bleibt, als
+  Kauf vermerkt), `offen` (Reservierung, Termin, laufende Verhandlung, Zweifel → bleibt).
+  Hat der Besitzer selbst geschrieben, schickt der Bot KEINE eigene Absage. Gemeldete Chats
+  werden alle 24 h erneut geprüft (höchstens 30 Tage).
+- Ergebnis pro Anzeige in `listings.chat` („gelöscht“/„behalten“/„gekauft“), `chat_reason`, `chat_ts` –
+  für die spätere Auswertung, was der Besitzer tatsächlich kauft.
 - Cookie NICHT wachhalten (Besitzer 08.12.). Beim Erneuern auf doppeltes Einfügen achten
   (zwei `BBX_JSESSIONID`: die spätere gilt).
 

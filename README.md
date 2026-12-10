@@ -86,6 +86,7 @@ flowchart LR
 | Pause a search | `/menu` → search → ⏸ (or the button under single-photo alerts) |
 | Cheapest offers online right now | `/menu` → search → 💰 *Günstigste finden* (Vinted and willhaben): sorts all current listings by price, runs them through the same checks and sends the 3 cheapest that fit (also for paused searches; limits per profile) |
 | Today's numbers and AI cost | `/status` |
+| Market prices of a product (last 4 weeks) and whether a price is good | `/markt rtx 3070 240` |
 | Automatic willhaben messages | `/nachrichten`, `/nachrichten an`, `/nachrichten aus` |
 
 ## Configuration
@@ -105,7 +106,8 @@ define *how* listings are checked. Searches themselves are managed in Telegram.
 | `model_research` | the listing does not settle the rule but names the exact model: the AI looks the model up on the web (CPUs, RAM type; Claude web search, cached per model, daily limit) |
 | `sizes`, `photo_check` | size filter (e.g. shoes), text-only check without photos |
 | `min_seller_feedback`, `interval_minutes` | minimum seller ratings, own search interval |
-| `market_log` (setting) | log every new willhaben PC / PC part listing with the components found (`components.toml`, no AI); `--market-report DAYS` shows typical prices |
+| `market_log` (setting) | scan every new willhaben PC / PC part / SSD listing into the one price model (`components.toml`, no AI); `--market-report DAYS` shows the price bands |
+| `price_history` | standardized search: offers within the limit are compared with the last 4 weeks (30 % rule on willhaben) |
 | `min_units`, `min_units_in_title` | only sets/lots with at least N pieces (the AI counts; optional free title check) |
 | `cheapest_pages`, `cheapest_max_checks` | "Günstigste finden": result pages per term, max. item pages / AI calls |
 
@@ -139,7 +141,11 @@ cp .env.example .env          # Telegram token + chat id, Anthropic API key (+ w
 ```
 src/flip_scout/
 ├── vinted.py      Vinted client: session, search, item page, photos, seller ratings
-├── willhaben.py   willhaben client (search, item page) and seller messages
+├── willhaben.py   willhaben client (search, item page), seller messages and inbox
+├── kleinanzeigen.py  kleinanzeigen.de client (search page, item page)
+├── geo.py         German postal code distances (radius filtered by the bot)
+├── components.py  hardware catalog and free recognition of parts in listings
+├── market.py      one price model: every listing seen, product names, price bands, /markt
 ├── urlimport.py   Vinted browser link → search filters
 ├── pipeline.py    the check stages for every new listing
 ├── rules.py       free filters and the final decision from the AI's answer

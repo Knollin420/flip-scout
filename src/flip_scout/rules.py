@@ -273,8 +273,30 @@ def cpu_variant_problem(profile: Profile, cpu: str) -> str | None:
     return cpu_problem(cpu, None, profile.cpu_check == "minipc")
 
 
+# a concrete CPU model in a title (not just "i5" or "Intel")
+_TITLE_CPU = re.compile(
+    r"\bi[3579]\s*-?\s*\d{4,5}[a-z]{0,2}\d?\b|\bryzen\s*[3579]\s*(?:pro\s*)?\d{4}|\bcore\s*2|\bceleron|\bpentium"
+    r"|\batom\b|\bathlon|\bamd\s*[ae]\d|\b[ae]\d-\d{4}|\bn\d{3,4}\b",
+    re.I,
+)
+
+
 def title_cpu_problem(profile: Profile, title: str) -> str | None:
-    """Free check (ddr5 profiles): the title names DDR4 or a CPU that has no DDR5."""
+    """Free check before page load and AI: the title names a CPU the rules rule out.
+    ddr5: also DDR4 in the title. laptop/minipc: only when a concrete CPU model is named,
+    and never for reasons that need the core count (the AI knows it)."""
+    if profile.cpu_check in ("laptop", "minipc"):
+        m = _TITLE_CPU.search(title or "")
+        if not m:
+            return None
+        problem = cpu_problem(
+            m.group(0) if "ryzen" not in m.group(0).lower() else title,
+            None,
+            profile.cpu_check == "minipc",
+        )
+        if problem in (None, CPU_UNKNOWN) or problem.startswith(("CPU nicht in der", "i3 11.")):
+            return None
+        return f"Titel: {problem}"
     if profile.cpu_check != "ddr5":
         return None
     kind, word = ram_from_text(title)

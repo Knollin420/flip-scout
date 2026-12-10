@@ -148,10 +148,32 @@ class WillhabenMessenger:
         except ValueError as exc:
             raise WillhabenError("Antwort ist kein JSON") from exc
 
-    def conversations(self, limit: int = 50) -> list[dict]:
+    def conversations(self, limit: int = 100) -> list[dict]:
         """Newest conversations (ad_info.id = willhaben ad id, last_message.is_mine)."""
         data = self._get_json(f"{self.CHAT_API}/conversations?limit={limit}&offset=0")
         return data.get("conversations") or []
+
+    def conversation_for(self, ad_id: int, conversations: list[dict]) -> dict | None:
+        return next(
+            (c for c in conversations if (c.get("ad_info") or {}).get("id") == int(ad_id)), None
+        )
+
+    def delete_conversation(self, conversation_id: str) -> bool:
+        """Deletes one conversation from the owner's inbox (what the website's trash button
+        does). False if willhaben refuses (e.g. 423 locked)."""
+        headers = self._headers(BASE + "/iad/myprofile/chat")
+        resp = self.session.delete(
+            f"{self.CHAT_API}/conversations",
+            data=json.dumps({"ids": [conversation_id]}),
+            headers=headers,
+            timeout=self.timeout,
+        )
+        if resp.status_code in (401, 403):
+            raise WillhabenLoginExpired(f"HTTP {resp.status_code}")
+        if not 200 <= resp.status_code < 300:
+            log.info("Chat %s nicht gelöscht: HTTP %s", conversation_id, resp.status_code)
+            return False
+        return True
 
     def messages(self, conversation_id: str, limit: int = 20) -> list[dict]:
         """Messages of a conversation, newest first (text, is_mine, created_at)."""

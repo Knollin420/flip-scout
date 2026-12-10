@@ -34,6 +34,8 @@ class AIResponse:
     input_tokens: int
     output_tokens: int
     web_searches: int = 0
+    cache_read_tokens: int = 0  # prompt-cache hits (cost 10 % of normal input)
+    cache_write_tokens: int = 0  # written to the cache (cost 125 % once)
 
 
 def build_schema(profile: Profile) -> dict:
@@ -254,6 +256,38 @@ REPLY_SYSTEM = (
 )
 
 
+CHAT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "status": {"type": "string", "enum": ["loeschen", "gekauft", "offen"]},
+        "grund": {"type": "string"},
+    },
+    "required": ["status", "grund"],
+    "additionalProperties": False,
+}
+
+CHAT_SYSTEM = (
+    "Du prüfst einen willhaben-Chat, den ein Programm für den Käufer aufräumen will (der "
+    "Anlass steht oben, z.B. der Verkäufer hat den Preis abgelehnt oder der Käufer hat sich "
+    "24 Stunden nicht gemeldet). Absender: 'Käufer (Programm)' = automatische Nachricht, "
+    "'Käufer (selbst)' = der Käufer hat selbst geschrieben, 'Verkäufer'.\n"
+    "Antworte nur mit JSON:\n"
+    "- status:\n"
+    "  'loeschen' = der Chat wird nicht mehr gebraucht: nichts Konkretes ist ausgemacht "
+    "(nur Anfrage und eine gewöhnliche Antwort wie 'ja, ist noch da', eine Ablehnung, ein "
+    "Gegenangebot, 'schon verkauft', eine technische Auskunft) ODER die Sache ist ohne Kauf "
+    "beendet (z.B. der Käufer hat selbst abgesagt: 'doch kein Interesse', 'hat sich "
+    "erledigt').\n"
+    "  'gekauft' = der Kauf ist vereinbart oder erledigt (Preis zugesagt und Übergabe/Versand "
+    "geklärt, 'danke, hat alles gepasst').\n"
+    "  'offen' = etwas Konkretes läuft noch: Reservierung oder Zurücklegen (auch 'bis "
+    "Freitag', 'nächste Woche'), vereinbarter oder vorgeschlagener Abhol-/Besichtigungstermin, "
+    "Zahlung/Anzahlung/Versand besprochen, Adresse oder Telefonnummer ausgetauscht, der "
+    "Käufer verhandelt selbst noch, oder es ist nicht sicher zu sagen. Im Zweifel 'offen'.\n"
+    "- grund: ein kurzer Satz, warum."
+)
+
+
 class AIChecker:
     def __init__(self, api_key: str, model: str, client=None):
         self.model = model
@@ -300,7 +334,15 @@ class AIChecker:
                 model=self.model,
                 max_tokens=2000,
                 thinking={"type": "disabled"},
-                system=build_system(profile),
+                # the long per-profile instructions are the same for every listing: cached
+                # (prompt caching), repeated calls within 5 minutes pay 10 % for them
+                system=[
+                    {
+                        "type": "text",
+                        "text": build_system(profile),
+                        "cache_control": {"type": "ephemeral"},
+                    }
+                ],
                 messages=[{"role": "user", "content": content}],
                 output_config={"format": {"type": "json_schema", "schema": build_schema(profile)}},
             )
@@ -331,6 +373,29 @@ class AIChecker:
                 system=REPLY_SYSTEM,
                 messages=[{"role": "user", "content": task}],
                 output_config={"format": {"type": "json_schema", "schema": REPLY_SCHEMA}},
+            )
+        except (
+            anthropic.RateLimitError,
+            anthropic.InternalServerError,
+            anthropic.APIConnectionError,
+        ) as exc:
+            raise AIRetryLater(str(exc)) from exc
+        except anthropic.APIStatusError as exc:
+            raise AIUnavailable(f"HTTP {exc.status_code}: {exc.message}") from exc
+        return _parse(resp)
+
+    def check_chat(self, transcript: str) -> AIResponse:
+        """Can this chat be tidied away? data: {status: loeschen|gekauft|offen, grund}."""
+        import anthropic
+
+        try:
+            resp = self.client.messages.create(
+                model=self.model,
+                max_tokens=300,
+                thinking={"type": "disabled"},
+                system=CHAT_SYSTEM,
+                messages=[{"role": "user", "content": transcript}],
+                output_config={"format": {"type": "json_schema", "schema": CHAT_SCHEMA}},
             )
         except (
             anthropic.RateLimitError,
@@ -390,4 +455,6 @@ def _parse(resp) -> AIResponse:
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
         web_searches=int(getattr(server, "web_search_requests", 0) or 0),
+        cache_read_tokens=int(getattr(usage, "cache_read_input_tokens", 0) or 0),
+        cache_write_tokens=int(getattr(usage, "cache_creation_input_tokens", 0) or 0),
     )

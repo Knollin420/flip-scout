@@ -98,6 +98,12 @@ class Settings:
     willhaben_no_interest: str = ""  # after an answer that makes the listing uninteresting
     willhaben_answer_check_minutes: float = 5.0  # how often the inbox is read for answers
     willhaben_answer_wait_hours: float = 48.0  # no answer by then: forget the question
+    # Owner 10.12.2026: keep the willhaben inbox tidy. Chats of listings that are not
+    # reported are deleted right away; a reported listing whose chat the owner has not
+    # continued within willhaben_followup_hours gets the no-interest text (if still for
+    # sale) and the chat is deleted.
+    willhaben_delete_chats: bool = True
+    willhaben_followup_hours: float = 24.0
     # Owner 09.12.2026: offer under the limit, but not among the cheapest 30 % of the offers
     # under the limit of the last 4 weeks (same model, Vinted + willhaben, at least 15)
     # -> propose 10 % less and report right away without waiting for the answer.

@@ -51,32 +51,37 @@ CREATE TABLE IF NOT EXISTS hits (
     url       TEXT,
     briefing  TEXT
 );
-CREATE TABLE IF NOT EXISTS market (
-    ad_id      INTEGER PRIMARY KEY,
-    source     TEXT NOT NULL,
-    kind       TEXT NOT NULL,
-    title      TEXT NOT NULL,
-    price      REAL,
-    condition  TEXT,
-    private    INTEGER,
-    location   TEXT,
-    published  REAL,
-    first_seen REAL NOT NULL,
-    components TEXT NOT NULL DEFAULT '{}',
-    url        TEXT,
-    text       TEXT
+CREATE TABLE IF NOT EXISTS listings (
+    source       TEXT NOT NULL,
+    ad_id        INTEGER NOT NULL,
+    first_seen   REAL NOT NULL,
+    last_seen    REAL NOT NULL,
+    title        TEXT NOT NULL,
+    price        REAL,
+    url          TEXT,
+    location     TEXT,
+    private      INTEGER,
+    condition    TEXT,
+    category     TEXT,
+    kind         TEXT,
+    product      TEXT,
+    product_from TEXT,
+    components   TEXT NOT NULL DEFAULT '{}',
+    text         TEXT,
+    search       TEXT,
+    stage        TEXT,
+    reason       TEXT,
+    ok           INTEGER NOT NULL DEFAULT 0,
+    hit          INTEGER NOT NULL DEFAULT 0,
+    deal         TEXT,
+    deal_price   REAL,
+    chat         TEXT,
+    chat_reason  TEXT,
+    chat_ts      REAL,
+    PRIMARY KEY (source, ad_id)
 );
-CREATE INDEX IF NOT EXISTS market_kind ON market (kind, first_seen);
-CREATE TABLE IF NOT EXISTS price_log (
-    source  TEXT NOT NULL,
-    ad_id   INTEGER NOT NULL,
-    profile TEXT NOT NULL,
-    model   TEXT NOT NULL,
-    price   REAL NOT NULL,
-    ts      REAL NOT NULL,
-    PRIMARY KEY (source, ad_id, profile)
-);
-CREATE INDEX IF NOT EXISTS price_log_model ON price_log (profile, model, ts);
+CREATE INDEX IF NOT EXISTS listings_product ON listings (product, first_seen);
+CREATE INDEX IF NOT EXISTS listings_kind ON listings (kind, first_seen);
 CREATE TABLE IF NOT EXISTS kv (
     key   TEXT PRIMARY KEY,
     value TEXT
@@ -107,6 +112,10 @@ class Store:
         with self._lock:
             self._db.executescript(SCHEMA)
             columns = {r[1] for r in self._db.execute("PRAGMA table_info(searches)")}
+            listing_cols = {r[1] for r in self._db.execute("PRAGMA table_info(listings)")}
+            for col, typ in (("chat", "TEXT"), ("chat_reason", "TEXT"), ("chat_ts", "REAL")):
+                if col not in listing_cols:  # listings from before 10.12.2026
+                    self._db.execute(f"ALTER TABLE listings ADD COLUMN {col} {typ}")
             if "source" not in columns:  # databases from before willhaben
                 self._db.execute(
                     "ALTER TABLE searches ADD COLUMN source TEXT NOT NULL DEFAULT 'vinted'"
@@ -313,44 +322,126 @@ class Store:
         rows = self._all("SELECT key, value FROM kv WHERE key LIKE ?", (prefix + "%",))
         return {r["key"]: r["value"] for r in rows}
 
-    # --- market log (willhaben hardware) --------------------------------------
+    # --- listings: everything the bot has seen (one price model) ---------------
 
-    def market_add(self, row: dict) -> bool:
-        """Stores a listing once (first sighting). True = new."""
-        cur = self._exec(
-            "INSERT OR IGNORE INTO market (ad_id, source, kind, title, price, condition,"
-            " private, location, published, first_seen, components, url, text)"
-            " VALUES (:ad_id, :source, :kind, :title, :price, :condition, :private,"
-            " :location, :published, :first_seen, :components, :url, :text)",
-            row,
+    LISTING_FIELDS = (
+        "source",
+        "ad_id",
+        "first_seen",
+        "last_seen",
+        "title",
+        "price",
+        "url",
+        "location",
+        "private",
+        "condition",
+        "category",
+        "kind",
+        "product",
+        "product_from",
+        "components",
+        "text",
+        "search",
+        "stage",
+        "reason",
+        "ok",
+        "hit",
+        "deal",
+        "deal_price",
+    )
+
+    def listing_upsert(self, row: dict) -> bool:
+        """Stores a listing or updates the known one (price, last seen; product, check
+        result and flags only when the new sighting knows more). True = new listing."""
+        row = {f: row.get(f) for f in self.LISTING_FIELDS}
+        row["components"] = row["components"] or "{}"
+        row["ok"], row["hit"] = int(row["ok"] or 0), int(row["hit"] or 0)
+        with self._lock:
+            known = self._db.execute(
+                "SELECT 1 FROM listings WHERE source = ? AND ad_id = ?",
+                (row["source"], row["ad_id"]),
+            ).fetchone()
+            self._db.execute(
+                "INSERT INTO listings ("
+                + ", ".join(self.LISTING_FIELDS)
+                + ") VALUES ("
+                + ", ".join(":" + f for f in self.LISTING_FIELDS)
+                + ")"
+                " ON CONFLICT(source, ad_id) DO UPDATE SET"
+                " last_seen = excluded.last_seen,"
+                " price = COALESCE(excluded.price, price),"
+                " title = excluded.title,"
+                " private = COALESCE(excluded.private, private),"
+                " condition = COALESCE(NULLIF(excluded.condition, ''), condition),"
+                " category = COALESCE(NULLIF(excluded.category, ''), category),"
+                " kind = COALESCE(NULLIF(excluded.kind, ''), kind),"
+                " product = CASE WHEN COALESCE(excluded.product, '') != ''"
+                "   AND (excluded.ok >= ok OR COALESCE(product, '') = '')"
+                "   THEN excluded.product ELSE product END,"
+                " product_from = CASE WHEN COALESCE(excluded.product, '') != ''"
+                "   AND (excluded.ok >= ok OR COALESCE(product, '') = '')"
+                "   THEN excluded.product_from ELSE product_from END,"
+                " components = CASE WHEN excluded.components != '{}'"
+                "   THEN excluded.components ELSE components END,"
+                " text = COALESCE(NULLIF(excluded.text, ''), text),"
+                " search = COALESCE(NULLIF(excluded.search, ''), search),"
+                " stage = COALESCE(NULLIF(excluded.stage, ''), stage),"
+                " reason = COALESCE(NULLIF(excluded.reason, ''), reason),"
+                " ok = MAX(ok, excluded.ok),"
+                " hit = MAX(hit, excluded.hit),"
+                " deal = COALESCE(excluded.deal, deal),"
+                " deal_price = COALESCE(excluded.deal_price, deal_price)",
+                row,
+            )
+            self._db.commit()
+        return known is None
+
+    def listing_set(self, source: str, ad_id: int, **fields) -> None:
+        if not fields:
+            return
+        sets = ", ".join(f"{k} = ?" for k in fields)
+        self._exec(
+            f"UPDATE listings SET {sets} WHERE source = ? AND ad_id = ?",
+            (*fields.values(), source, ad_id),
         )
-        return cur.rowcount > 0
 
-    def market_rows(self, kind: str | None = None, since: float = 0) -> list[dict]:
-        sql = "SELECT * FROM market WHERE first_seen >= ?"
-        args: tuple = (since,)
+    def listings(
+        self,
+        since: float = 0,
+        kind: str | None = None,
+        product: str | None = None,
+        source: str | tuple[str, ...] | None = None,
+        ok: bool | None = None,
+    ) -> list[dict]:
+        sql, args = "SELECT * FROM listings WHERE first_seen >= ?", [since]
         if kind:
             sql += " AND kind = ?"
-            args += (kind,)
-        rows = [dict(r) for r in self._all(sql + " ORDER BY first_seen", args)]
+            args.append(kind)
+        if product:
+            sql += " AND product = ?"
+            args.append(product)
+        if source:
+            sources = (source,) if isinstance(source, str) else tuple(source)
+            sql += f" AND source IN ({', '.join('?' for _ in sources)})"
+            args += sources
+        if ok is not None:
+            sql += " AND ok = ?"
+            args.append(int(ok))
+        rows = [dict(r) for r in self._all(sql + " ORDER BY first_seen", tuple(args))]
         for r in rows:
             r["components"] = json.loads(r["components"] or "{}")
         return rows
 
-    # --- price log: every offer under the owner's limit (for the 30 % rule) ----
+    def old_market_rows(self) -> list[dict]:
+        """Rows of the old market log (before 10.12.2026), for the one-time migration."""
+        tables = {r[0] for r in self._all("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "market" not in tables:
+            return []
+        rows = [dict(r) for r in self._all("SELECT * FROM market")]
+        for r in rows:
+            r["components"] = json.loads(r["components"] or "{}")
+        return rows
 
-    def price_log_add(
-        self, source: str, ad_id: int, profile: str, model: str, price: float, ts: float
-    ) -> None:
-        self._exec(
-            "INSERT OR IGNORE INTO price_log (source, ad_id, profile, model, price, ts)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (source, ad_id, profile, model, price, ts),
-        )
-
-    def price_log_prices(self, profile: str, model: str, since: float) -> list[float]:
-        rows = self._all(
-            "SELECT price FROM price_log WHERE profile = ? AND model = ? AND ts >= ?",
-            (profile, model, since),
-        )
-        return [r["price"] for r in rows]
+    def drop_old_price_tables(self) -> None:
+        self._exec("DROP TABLE IF EXISTS market")
+        self._exec("DROP TABLE IF EXISTS price_log")

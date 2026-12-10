@@ -44,7 +44,6 @@ from .rules import (
     seller_problem,
     size_problem,
     title_cpu_problem,
-    title_model,
     title_problem,
     units_problem,
 )
@@ -107,6 +106,9 @@ class Pipeline:
         self.kleinanzeigen = kleinanzeigen  # KleinanzeigenClient or None
         self.messenger = messenger  # WillhabenMessenger or None (automatic messages)
         self.market = None  # MarketLogger or None (willhaben hardware market log)
+        self.catalog = None  # components.Catalog: product names for the price model
+        self._last_ai: dict | None = None
+        self._convs: list[dict] = []  # willhaben conversations of the current inbox check
         self.ai = ai
         self.notifier = notifier
         self.sleep = sleep
@@ -300,7 +302,40 @@ class Pipeline:
 
     def _skip(self, search: Search, item: Item, reason: str) -> bool:
         log.info("[%s] ✗ %s (%.0f €) – %s", search.name, item.title[:60], item.price, reason)
+        self._observe(search, item, reason, ok=False)
         return False
+
+    def _observe(
+        self, search: Search, item: Item, reason: str, ok: bool, hit: bool = False, ai=None
+    ) -> None:
+        """Every listing a search has checked goes into the one price model (store.listings)
+        with its product name and the result of the checks. Never raises."""
+        if self._collect is not None:
+            return  # cheapest scans see old listings: not part of the market history
+        try:
+            from .market import listing_row, product_for
+
+            profile = self.cfg.profile(search.profile)
+            ai = ai if ai is not None else self._last_ai
+            kind, product, source = product_for(
+                item, profile.key, ai, self.catalog, profile.max_prices
+            )
+            self.store.listing_upsert(
+                listing_row(
+                    item,
+                    self.now(),
+                    kind=kind,
+                    product=product,
+                    product_from=source,
+                    search=search.name,
+                    stage=reason.split(":")[0][:40],
+                    reason=reason[:200],
+                    ok=int(ok),
+                    hit=int(hit),
+                )
+            )
+        except Exception:
+            log.exception("Anzeige %s nicht ins Preismodell geschrieben", item.id)
 
     def process(
         self, search: Search, profile: Profile, item: Item, original: tuple | None = None
@@ -308,6 +343,7 @@ class Pipeline:
         """Checks one new listing. Returns True when a hit was delivered.
         original: (profile, search) before willhaben's price factor, for the message."""
         self._count("checked")
+        self._last_ai = None  # the latest AI answer for this listing (for the price model)
         s = self.cfg.settings
         self._original = original or (profile, search)
 
@@ -417,7 +453,13 @@ class Pipeline:
                     warnings.append(f"⚠️ Foto-Check fehlgeschlagen ({exc})")
                 self._keep_research(profile, ai_data, researched)  # photos showed nothing new
             decision = decide(profile, search, item.price, ai_data, final=True, text=full_text)
-            if not decision.notify and self._still_unclear(profile, ai_data, full_text):
+            # all photos only on willhaben (owner 09.12.2026): only there the bot can ask the
+            # seller afterwards; on Vinted an unclear CPU/RAM type is simply not reported
+            if (
+                not decision.notify
+                and item.source == "willhaben"
+                and self._still_unclear(profile, ai_data, full_text)
+            ):
                 ai_data = self._full_photo_check(
                     profile, item, ai_data, researched, full_text, warnings
                 )
@@ -465,6 +507,9 @@ class Pipeline:
             self._count("ai_calls")
         self._count("tokens_in", resp.input_tokens)
         self._count("tokens_out", resp.output_tokens)
+        self._count("tokens_cache_read", resp.cache_read_tokens)
+        self._count("tokens_cache_write", resp.cache_write_tokens)
+        self._last_ai = resp.data
         return resp
 
     def _research(
@@ -652,16 +697,14 @@ class Pipeline:
         if auto_message:  # a new listing (not an answer being reported)
             model, own_limit = self._price_model(item, ai_data)
             if model and item.source == "willhaben" and proposal is None:
-                verdict = self._history_verdict(model, item.price)
-            if model and own_limit is not None and 0 < item.price <= own_limit:
-                self.store.price_log_add(
-                    item.source, item.id, self._original[0].key, model, item.price, self.now()
-                )
+                verdict = self._history_verdict(model, item.price, own_limit, item)
+            self._observe(search, item, "Prüfungen bestanden", ok=True, ai=ai_data)
         if item.source == "willhaben" and auto_message and verdict == "mittel":
             # Owner 09.12.2026: under the limit, but not among the cheapest 30 % of the last
             # 4 weeks -> propose 10 % less and report right away (no waiting for the answer)
             offer = self._quick_haggle(item)
             if offer is not None:
+                self._watch_after_delivery = True
                 warnings = [
                     *warnings,
                     f"💬 Vorschlag {offer:g} € geschickt (−10 %): Preis liegt nicht unter den "
@@ -689,6 +732,10 @@ class Pipeline:
             raise RetryItem("Telegram nicht erreichbar")
         self._count("hits")
         self.store.add_hit(search.id, item.id, item.title, item.price, item.url, text)
+        self.store.listing_set(item.source, item.id, hit=1)
+        if getattr(self, "_watch_after_delivery", False):
+            self._watch_after_delivery = False
+            self._watch(item)
         log.info(
             "[%s] ✓ TREFFER %s (%.0f €) %s", search.name, item.title[:60], item.price, item.url
         )
@@ -861,6 +908,9 @@ class Pipeline:
             self.notifier.send_text(f"⚠️ Automatische Nachricht fehlgeschlagen: {exc}"[:300])
             return False
         self._count("wh_messages")
+        key = f"wh_sent:{ad_id}"
+        sent = json.loads(self.store.get(key) or "[]")
+        self.store.set(key, json.dumps([*sent, " ".join(text.split())], ensure_ascii=False))
         return True
 
     def _messages_allowed(self) -> bool:
@@ -943,6 +993,7 @@ class Pipeline:
                 ensure_ascii=False,
             ),
         )
+        self.store.listing_set(item.source, item.id, deal="angefragt", deal_price=offer)
         what = f"Preisvorschlag {offer:g} €" if offer is not None else "noch verfügbar?"
         log.info(
             "[%s] 🤝 %s angeschrieben (%s): %s",
@@ -954,21 +1005,34 @@ class Pipeline:
         return True
 
     def _price_model(self, item: Item, ai_data: dict | None) -> tuple[str, float | None]:
-        """(model key, owner's limit) for the price log; '' if the profile does not log."""
+        """(product, owner's limit) for the 30 % rule; '' if the profile does not use it."""
+        from .market import product_for
+
         o_profile, o_search = self._original
         if not o_profile.price_history:
             return "", None
-        model = (ai_data or {}).get("modell_key") or ""
-        if model not in o_profile.max_prices:
-            model = title_model(o_profile, item.title) or ""
-        if model not in o_profile.max_prices:
+        _, product, _ = product_for(
+            item, o_profile.key, ai_data, self.catalog, o_profile.max_prices
+        )
+        if not product:
             return "", None
-        return model, original_limit(o_profile, o_search, ai_data, item.title)
+        return product, original_limit(o_profile, o_search, ai_data, item.title)
 
-    def _history_verdict(self, model: str, price: float) -> str:
+    def _history_verdict(self, model: str, price: float, limit: float | None, item: Item) -> str:
+        """Compares with the genuine offers of the same product under the owner's limit in
+        the last 4 weeks (one price model: Vinted + willhaben)."""
         s = self.cfg.settings
         since = self.now() - s.price_history_days * 86400
-        prices = self.store.price_log_prices(self._original[0].key, model, since)
+        prices = [
+            r["price"]
+            for r in self.store.listings(
+                since=since, product=model, source=("vinted", "willhaben"), ok=True
+            )
+            if r["price"]
+            and (limit is None or r["price"] <= limit)
+            and r["condition"] != "defekt"
+            and not (r["source"] == item.source and r["ad_id"] == item.id)
+        ]
         verdict = history_verdict(
             prices, price, s.price_history_min_count, s.price_history_good_share
         )
@@ -1010,6 +1074,7 @@ class Pipeline:
             self._deal_reason = "Nachricht konnte nicht gesendet werden"
             return None
         self.store.set(f"wh_msg:{item.id}", str(self.now()))
+        self.store.listing_set(item.source, item.id, deal="Vorschlag −10 %", deal_price=offer)
         log.info("💬 Vorschlag %s an %s (%s)", shown, item.seller_name or "?", item.id)
         return offer
 
@@ -1052,15 +1117,16 @@ class Pipeline:
             outcome,
             reply.get("zusammenfassung", ""),
         )
+        self.store.listing_set(item.source, item.id, deal=outcome, deal_price=price)
         if outcome == "warten":
             deal["seen"] = len(replies)
             self.store.set(key, json.dumps(deal, ensure_ascii=False))
             return False
         if outcome == "absagen":
-            if self.cfg.settings.willhaben_no_interest:
-                self._wh_send(item.id, item.url, self.cfg.settings.willhaben_no_interest)
+            self._close_chat(item.id, item.url, say_no=True, why="Verkäufer lehnt ab / über Limit")
             return True
         if outcome == "vorbei":
+            self._close_chat(item.id, item.url, say_no=False, why="nicht mehr verfügbar")
             return True
         if deal["kind"] == "offer" and price == deal["proposal"]:
             result = f"🤝 Verkäufer nimmt deinen Vorschlag an: {price:g} €"
@@ -1080,6 +1146,7 @@ class Pipeline:
             sure=deal.get("sure", True),
             auto_message=False,
         )
+        self._watch(item)
         return True
 
     def _ai_reply(self, message: str, replies: list[str], asking: float):
@@ -1093,6 +1160,8 @@ class Pipeline:
             self._count("ai_calls")
         self._count("tokens_in", resp.input_tokens)
         self._count("tokens_out", resp.output_tokens)
+        self._count("tokens_cache_read", resp.cache_read_tokens)
+        self._count("tokens_cache_write", resp.cache_write_tokens)
         return resp
 
     # --- willhaben: ask the seller about what stayed unclear -------------------
@@ -1157,7 +1226,8 @@ class Pipeline:
         CPU/RAM and deals). No answer after willhaben_answer_wait_hours: forgotten.
         Returns the number of finished conversations."""
         pending = {**self.store.kv_prefix("wh_ask:"), **self.store.kv_prefix("wh_deal:")}
-        if not pending or not self.messenger:
+        watches = self.store.kv_prefix("wh_watch:")
+        if not (pending or watches) or not self.messenger:
             return 0
         try:
             conversations = self.messenger.conversations()
@@ -1167,6 +1237,8 @@ class Pipeline:
         except Exception as exc:
             log.warning("willhaben-Posteingang nicht lesbar: %s", exc)
             return 0
+        self._convs = conversations
+        self._check_watches()
         handled = 0
         wait = self.cfg.settings.willhaben_answer_wait_hours * 3600
         for key, raw in pending.items():
@@ -1180,7 +1252,8 @@ class Pipeline:
             if not answers or len(answers) <= data.get("seen", 0):
                 if self.now() - data["asked_ts"] > wait:
                     self.store.delete(key)
-                    log.info("Keine (klare) Antwort zu %s – vergessen", ad_id)
+                    log.info("Keine (klare) Antwort zu %s – vergessen, Chat gelöscht", ad_id)
+                    self._close_chat(ad_id, data["item"]["url"], say_no=False, why="keine Antwort")
                 continue
             try:
                 if key.startswith("wh_deal:"):
@@ -1238,11 +1311,119 @@ class Pipeline:
             ):
                 notes.append(f"✉️ Nicht verhandelt: {self._deal_reason}")
                 self._deliver(view, profile, item, ai_data, notes, sure=False, auto_message=False)
+                self._watch(item)
         elif problem in UNKNOWN_PROBLEMS:
-            # owner 09.12.2026: unclear answers are never reported
+            # owner 09.12.2026: unclear answers are never reported (chat closed, 10.12.)
             log.info("[%s] Antwort unklar – nicht gemeldet: %s", search.name, item.title[:60])
+            self._close_chat(item.id, item.url, say_no=True, why="Antwort auf Frage unklar")
         else:
             log.info("[%s] Antwort: uninteressant (%s)", search.name, decision.reason)
-            text_no = self.cfg.settings.willhaben_no_interest
-            if text_no and self.messenger:
-                self._wh_send(item.id, item.url, text_no)
+            self._close_chat(item.id, item.url, say_no=True, why=f"passt nicht: {decision.reason}")
+
+    # --- willhaben: tidy inbox (owner 10.12.2026) -----------------------------
+
+    def _close_chat(self, ad_id: int, url: str, say_no: bool, why: str = "") -> str:
+        """Tidies a chat away if the AI, reading the whole chat, finds it is no longer needed
+        (_chat_status). The bot only sends its polite no if the owner has not written in the
+        chat himself (then he talks to the seller). Returns 'loeschen' (deleted), 'gekauft',
+        'offen' (kept) or '' (no chat). The result is kept in the listing."""
+        s = self.cfg.settings
+        conv = self.messenger.conversation_for(ad_id, self._convs) if self.messenger else None
+        status = ((conv or {}).get("ad_info") or {}).get("status", "active")
+        if not (s.willhaben_delete_chats and conv):
+            if say_no and status == "active" and s.willhaben_no_interest:
+                self._wh_send(ad_id, url, s.willhaben_no_interest)
+            return ""
+        verdict, reason, owner_wrote = self._chat_status(conv, why)
+        if verdict != "loeschen":
+            log.info("Chat zu %s bleibt (%s): %s – %s", ad_id, why, verdict, reason)
+            label = "gekauft" if verdict == "gekauft" else "behalten"
+            self._chat_result(ad_id, label, f"{why}; {reason}")
+            return verdict
+        if say_no and not owner_wrote and status == "active" and s.willhaben_no_interest:
+            self._wh_send(ad_id, url, s.willhaben_no_interest)
+        try:
+            deleted = self.messenger.delete_conversation(conv["conversation_id"])
+        except Exception as exc:
+            log.warning("willhaben-Chat zu %s nicht gelöscht: %s", ad_id, exc)
+            deleted = False
+        if deleted:
+            log.info("🗑 willhaben-Chat zu %s gelöscht (%s, Anzeige %s)", ad_id, why, status)
+            self._chat_result(ad_id, "gelöscht", f"{why}; Anzeige {status}; {reason}")
+        return "loeschen" if deleted else "offen"
+
+    def _chat_status(self, conv: dict, why: str = "") -> tuple[str, str, bool]:
+        """(loeschen|gekauft|offen, reason, owner wrote himself). The AI reads the whole chat,
+        the owner's own messages included ('doch kein Interesse' ends it). Any doubt or
+        error: 'offen' (kept)."""
+        ad_id = (conv.get("ad_info") or {}).get("id")
+        try:
+            messages = self.messenger.messages(conv["conversation_id"], limit=30)
+        except Exception as exc:
+            return "offen", f"Chat nicht lesbar ({exc})", False
+        bot_texts = set(json.loads(self.store.get(f"wh_sent:{ad_id}") or "[]"))
+        lines, owner_wrote = [], False
+        for m in sorted(messages, key=lambda m: m.get("created_at") or ""):
+            text = " ".join((m.get("text") or "").split())
+            if m.get("is_mine") and text in bot_texts:
+                who = "Käufer (Programm)"
+            elif m.get("is_mine"):
+                who, owner_wrote = "Käufer (selbst)", True
+            else:
+                who = "Verkäufer"
+            lines.append(f"{who}: {text}")
+        if self.ai is None or not self.ai_budget_left():
+            return "offen", "keine KI-Prüfung möglich", owner_wrote
+        try:
+            resp = self.ai.check_chat(
+                f"Anlass: {why or 'aufräumen'}\n\nChat:\n" + ("\n".join(lines) or "(leer)")
+            )
+        except (AIRetryLater, AIUnavailable) as exc:
+            self._credit_alert(exc)
+            return "offen", f"KI-Prüfung fehlgeschlagen ({exc})", owner_wrote
+        finally:
+            self._count("ai_calls")
+        self._count("tokens_in", resp.input_tokens)
+        self._count("tokens_out", resp.output_tokens)
+        verdict = resp.data.get("status")
+        if verdict not in ("loeschen", "gekauft", "offen"):
+            verdict = "offen"
+        return verdict, resp.data.get("grund", ""), owner_wrote
+
+    def _chat_result(self, ad_id: int, result: str, reason: str) -> None:
+        """For the owner's later analysis: which chats were deleted, which kept (and why)."""
+        self.store.listing_set(
+            "willhaben", ad_id, chat=result, chat_reason=reason[:300], chat_ts=self.now()
+        )
+
+    def _watch(self, item: Item) -> None:
+        """A reported listing with a chat: after willhaben_followup_hours without a message
+        from the owner, the bot says no and deletes the chat."""
+        if item.source != "willhaben" or not self.messenger:
+            return
+        since = datetime.fromtimestamp(self.now(), UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        self.store.set(
+            f"wh_watch:{item.id}",
+            json.dumps({"id": item.id, "url": item.url, "reported_ts": self.now(), "since": since}),
+        )
+
+    def _check_watches(self) -> None:
+        """Reported listings: every willhaben_followup_hours the chat is looked at again.
+        The AI decides whether it can go (also after the owner wrote, e.g. 'doch kein
+        Interesse'); kept chats are looked at again later, for at most 30 days."""
+        wait = self.cfg.settings.willhaben_followup_hours * 3600
+        for key, raw in self.store.kv_prefix("wh_watch:").items():
+            watch = json.loads(raw)
+            if self.now() - watch.get("checked_ts", watch["reported_ts"]) < wait:
+                continue
+            if not self.messenger.conversation_for(watch["id"], self._convs):
+                self.store.delete(key)  # chat gone (deleted by the owner)
+                continue
+            result = self._close_chat(
+                watch["id"], watch["url"], say_no=True, why="nach der Meldung aufräumen"
+            )
+            if result == "offen" and self.now() - watch["reported_ts"] < 30 * 86400:
+                watch["checked_ts"] = self.now()
+                self.store.set(key, json.dumps(watch))
+            else:
+                self.store.delete(key)

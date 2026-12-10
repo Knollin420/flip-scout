@@ -88,6 +88,13 @@ class FakeAI:
         data = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         return AIResponse(data=dict(data), input_tokens=300, output_tokens=50)
 
+    chat_answer: dict = {"status": "loeschen", "grund": "nichts vereinbart"}
+    chats: list[str] = []
+
+    def check_chat(self, transcript):
+        self.chats = [*self.chats, transcript]
+        return AIResponse(dict(self.chat_answer), 200, 20)
+
     research_answer: dict = {"gefunden": False, "cpus": [], "quelle": ""}
     researched: list[str] = []
 

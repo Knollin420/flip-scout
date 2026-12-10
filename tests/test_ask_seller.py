@@ -20,12 +20,45 @@ class Messenger:
     def __init__(self):
         self.sent = []
         self.answers = {}  # ad id -> list of texts
+        self.status = {}  # ad id -> willhaben ad status (default active)
+        self.own_after = {}  # ad id -> True: the owner wrote in the chat himself
+        self.deleted = []
 
     def send(self, ad_id, url, text):
         self.sent.append((ad_id, text))
 
-    def conversations(self, limit=50):
-        return [{"ad_info": {"id": a}, "conversation_id": str(a)} for a in self.answers]
+    def conversations(self, limit=100):
+        ads = {a for a, _ in self.sent} | set(self.answers)
+        return [
+            {
+                "ad_info": {"id": a, "status": self.status.get(a, "active")},
+                "conversation_id": str(a),
+            }
+            for a in ads
+            if str(a) not in self.deleted
+        ]
+
+    def conversation_for(self, ad_id, conversations):
+        return next((c for c in conversations if c["ad_info"]["id"] == ad_id), None)
+
+    def delete_conversation(self, conversation_id):
+        self.deleted.append(conversation_id)
+        return True
+
+    def messages(self, conversation_id, limit=20):
+        ad = int(conversation_id)
+        msgs = [
+            {"is_mine": True, "created_at": f"2000-01-0{n + 1}T00:00:00Z", "text": t}
+            for n, (a, t) in enumerate(self.sent)
+            if a == ad
+        ]
+        msgs += [
+            {"is_mine": False, "created_at": "2000-01-05T00:00:00Z", "text": t}
+            for t in self.answers.get(ad, [])
+        ]
+        if self.own_after.get(ad):
+            msgs.append({"is_mine": True, "created_at": "2999-01-01T00:00:00Z", "text": "Hi"})
+        return msgs
 
     def replies(self, ad_id, since, conversations=None):
         return self.answers.get(ad_id, [])
@@ -84,7 +117,8 @@ def test_vague_answer_is_not_reported(env, store, cfg):
     ai.answers = [unclear()]
     pipe.messenger.answers[1] = ["weiß ich nicht genau, steht eh online"]
     pipe.check_seller_answers()
-    assert notifier.hits == [] and len(pipe.messenger.sent) == 1
+    assert notifier.hits == [] and pipe.messenger.sent[-1][1].startswith("Ah okay")
+    assert pipe.messenger.deleted == ["1"]  # chat closed (owner 10.12.)
     assert store.get("wh_ask:1") is None
 
 
@@ -137,7 +171,7 @@ def test_inbox_reading_finds_only_new_seller_messages():
     m = WillhabenMessenger("x-bbx-csrf-token=t", session=Session())
     assert m.replies(7, "2026-12-08T09:00:00.000000Z") == ["Ja, i5-1135G7"]
     assert m.replies(8, "2026-12-08T09:00:00.000000Z") == []
-    assert Session.urls[0].endswith("/webapi/chat-api/v1/conversations?limit=50&offset=0")
+    assert Session.urls[0].endswith("/webapi/chat-api/v1/conversations?limit=100&offset=0")
 
 
 # --- negotiation (owner's rule 09.12.2026) -------------------------------------
@@ -263,7 +297,19 @@ def history_env(env, store, cfg, logged, price, history=True):
     pipe, vinted, _, notifier = env(ai)
     pipe.willhaben, pipe.messenger = vinted, Messenger()
     for n, p in enumerate(logged):
-        store.price_log_add("vinted", 1000 + n, "gpu", "RTX 3070", p, pipe.now() - 86400)
+        ts = pipe.now() - 86400
+        store.listing_upsert(
+            {
+                "source": "vinted",
+                "ad_id": 1000 + n,
+                "first_seen": ts,
+                "last_seen": ts,
+                "title": "RTX 3070",
+                "price": p,
+                "product": "RTX 3070",
+                "ok": 1,
+            }
+        )
     store.add_search("GPU wh", "gpu", [""], source="willhaben")
     pipe.run_once()
     item = make_item(1, title="RTX 3070", price=price)
@@ -300,14 +346,15 @@ def test_rule_off_for_profiles_without_price_history(env, store, cfg):
     assert pipe.messenger.sent[0][1] == "Hallo Anna,\nnoch verfügbar?\nvg"
 
 
-def test_offers_under_the_limit_are_logged_once(env, store, cfg):
+def test_every_checked_listing_is_in_the_one_price_model(env, store, cfg):
     pipe, _ = history_env(env, store, cfg, [], price=240)
-    since = pipe.now() - 10
-    assert store.price_log_prices("gpu", "RTX 3070", since) == [240]
+    (row,) = store.listings(product="RTX 3070")
+    assert (row["source"], row["price"], row["ok"], row["kind"]) == ("willhaben", 240, 1, "gpu")
+    assert row["deal"] == "angefragt" and row["search"] == "GPU wh"
     again = make_item(1, price=240)
     again.source, again.private = "willhaben", True
     pipe.process(store.get_search(1), cfg.profiles["gpu"], again)
-    assert store.price_log_prices("gpu", "RTX 3070", since) == [240]  # same ad: once
+    assert len(store.listings(product="RTX 3070")) == 1  # same ad: once
 
 
 def test_history_verdict():
@@ -318,3 +365,161 @@ def test_history_verdict():
     assert history_verdict(ten, 210, 10, 0.3) == "gut"
     assert history_verdict(ten, 240, 10, 0.3) == "mittel"
     assert history_verdict(ten[:9], 240, 10, 0.3) == ""
+
+
+# --- tidy inbox (owner 10.12.2026) -------------------------------------------------
+
+
+def test_declined_deal_says_no_and_deletes_the_chat(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    ai.answers = [reply(akzeptiert="nein")]
+    pipe.messenger.answers[1] = ["nein, Preis ist fix"]
+    pipe.check_seller_answers()
+    assert pipe.messenger.sent[-1] == (1, "Ah okay, kein Interesse")
+    assert pipe.messenger.deleted == ["1"] and notifier.hits == []
+
+
+def test_sold_deletes_the_chat_without_a_message(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    ai.answers = [reply(verfuegbar="nein")]
+    pipe.messenger.answers[1] = ["schon weg"]
+    pipe.check_seller_answers()
+    assert len(pipe.messenger.sent) == 1 and pipe.messenger.deleted == ["1"]
+
+
+def test_unanswered_question_chat_is_deleted_after_the_wait(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    clock = pipe.now()
+    pipe.now = lambda: clock + 49 * 3600
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == ["1"] and len(pipe.messenger.sent) == 1
+
+
+def reported(env, store, cfg, own=False, status="active"):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    ai.answers = [reply(verfuegbar="ja")]
+    pipe.messenger.answers[1] = ["ja, gerne"]
+    pipe.check_seller_answers()
+    assert notifier.hits and store.get("wh_watch:1")
+    pipe.messenger.own_after[1], pipe.messenger.status[1] = own, status
+    clock = pipe.now()
+    pipe.now = lambda: clock + 23 * 3600
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == [] and store.get("wh_watch:1")  # not yet 24 h
+    pipe.now = lambda: clock + 25 * 3600
+    pipe.check_seller_answers()
+    return pipe
+
+
+def test_reported_but_not_continued_gets_no_and_is_deleted(env, store, cfg):
+    pipe = reported(env, store, cfg)
+    assert pipe.messenger.sent[-1] == (1, "Ah okay, kein Interesse")
+    assert pipe.messenger.deleted == ["1"] and store.get("wh_watch:1") is None
+
+
+def test_reported_and_continued_is_checked_again_later(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    ai.answers = [reply(verfuegbar="ja")]
+    pipe.messenger.answers[1] = ["ja, gerne"]
+    pipe.check_seller_answers()
+    pipe.messenger.own_after[1] = True
+    ai.chat_answer = {"status": "offen", "grund": "Abholung nächste Woche ausgemacht"}
+    clock = pipe.now()
+    pipe.now = lambda: clock + 25 * 3600
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == [] and store.get("wh_watch:1")  # kept, watched on
+    ai.chat_answer = {"status": "loeschen", "grund": "Käufer: doch kein Interesse"}
+    pipe.now = lambda: clock + 40 * 3600
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == []  # checked at most once every 24 h
+    pipe.now = lambda: clock + 50 * 3600
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == ["1"] and len(pipe.messenger.sent) == 1
+    assert store.get("wh_watch:1") is None
+
+
+def test_bought_is_kept_and_recorded(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    ai.answers = [reply(verfuegbar="ja")]
+    pipe.messenger.answers[1] = ["ja, gerne"]
+    pipe.check_seller_answers()
+    pipe.messenger.own_after[1] = True
+    ai.chat_answer = {"status": "gekauft", "grund": "Übergabe erledigt"}
+    clock = pipe.now()
+    pipe.now = lambda: clock + 25 * 3600
+    pipe.check_seller_answers()
+    (row,) = store.listings()
+    assert row["chat"] == "gekauft" and pipe.messenger.deleted == []
+    assert store.get("wh_watch:1") is None  # done
+
+
+def test_reported_but_sold_meanwhile_is_deleted_without_a_message(env, store, cfg):
+    pipe = reported(env, store, cfg, status="sold")
+    assert pipe.messenger.deleted == ["1"] and len(pipe.messenger.sent) == 1
+
+
+def test_delete_conversation_request():
+    import json as _json
+
+    from flip_scout.willhaben import WillhabenMessenger
+
+    class Resp:
+        status_code, text = 200, ""
+
+    class Session:
+        calls = []
+
+        def delete(self, url, data=None, headers=None, timeout=None):
+            Session.calls.append((url, _json.loads(data)))
+            return Resp()
+
+    m = WillhabenMessenger("x-bbx-csrf-token=t", session=Session())
+    assert m.delete_conversation("abc") is True
+    assert Session.calls == [
+        ("https://www.willhaben.at/webapi/chat-api/v1/conversations", {"ids": ["abc"]})
+    ]
+
+
+def test_chat_with_an_agreement_is_kept(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=80)
+    ai.answers = [reply(verfuegbar="ja")]
+    pipe.messenger.answers[1] = ["Ja, ich reserviere es dir bis nächsten Samstag"]
+    pipe.check_seller_answers()
+    ai.chat_answer = {"status": "offen", "grund": "Reservierung bis Samstag vereinbart"}
+    clock = pipe.now()
+    pipe.now = lambda: clock + 25 * 3600
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == [] and len(pipe.messenger.sent) == 1  # no "kein Interesse"
+    assert "reserviere es dir" in ai.chats[0] and "Käufer (Programm):" in ai.chats[0]
+    (row,) = store.listings()
+    assert row["chat"] == "behalten" and "Reservierung" in row["chat_reason"]
+
+
+def test_owner_messages_are_read_by_the_ai(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    pipe.messenger.own_after[1] = True  # the owner wrote in this chat himself
+    ai.chat_answer = {"status": "offen", "grund": "Käufer verhandelt selbst"}
+    ai.answers = [reply(akzeptiert="nein")]
+    pipe.messenger.answers[1] = ["nein"]
+    pipe.check_seller_answers()
+    assert "Käufer (selbst): Hi" in ai.chats[0]
+    assert pipe.messenger.deleted == [] and len(pipe.messenger.sent) == 1  # kept, no "nein"
+
+
+def test_owner_said_no_himself_chat_is_deleted_without_a_bot_message(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    pipe.messenger.own_after[1] = True  # e.g. "sorry, doch kein Interesse"
+    ai.chat_answer = {"status": "loeschen", "grund": "Käufer hat selbst abgesagt"}
+    ai.answers = [reply(akzeptiert="nein")]
+    pipe.messenger.answers[1] = ["nein"]
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == ["1"] and len(pipe.messenger.sent) == 1
+
+
+def test_deleted_chats_are_recorded(env, store, cfg):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    ai.answers = [reply(akzeptiert="nein")]
+    pipe.messenger.answers[1] = ["nein"]
+    pipe.check_seller_answers()
+    (row,) = store.listings()
+    assert row["chat"] == "gelöscht" and row["chat_reason"].startswith("Verkäufer lehnt ab")
