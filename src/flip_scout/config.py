@@ -219,6 +219,7 @@ class Profile:
     bundle_more_photos_share: float = 0.4  # first photos reach 40 % of the price -> all photos
     part_prices: dict[str, float] = field(default_factory=dict)  # owner's prices, thin logs
     ram_per_16gb: dict[str, float] = field(default_factory=dict)  # bundle RAM: € per 16 GB
+    fixed_prices: dict[str, float] = field(default_factory=dict)  # bundle: always, before the log
 
     def __post_init__(self) -> None:
         if not self.label:
@@ -299,6 +300,7 @@ def load_config(
         praw["max_prices"] = {str(k): float(v) for k, v in praw.get("max_prices", {}).items()}
         praw["part_prices"] = {str(k): float(v) for k, v in praw.get("part_prices", {}).items()}
         praw["ram_per_16gb"] = {str(k): float(v) for k, v in praw.get("ram_per_16gb", {}).items()}
+        praw["fixed_prices"] = {str(k): float(v) for k, v in praw.get("fixed_prices", {}).items()}
         profiles[key] = _pick(Profile, praw, key=key)
     for p in profiles.values():
         if p.interval_minutes is not None and p.interval_minutes < MIN_PROFILE_INTERVAL_MINUTES:

@@ -648,6 +648,10 @@ exclude_desc = ["ich suche", "nur tausch"]
 "SSD NVMe 4000 GB" = 240
 "SSD NVMe 480 GB" = 30
 
+[profile.konvolut.fixed_prices]
+# Feste Preise des Besitzers: gelten IMMER, auch wenn das Log genug Angebote hat (11.12.2026)
+"GT 1030" = 10
+
 [profile.konvolut.ram_per_16gb]
 # RAM in Konvoluten immer nur nach Gesamtmenge (Besitzer 11.12.2026): z.B. 2x 8 GB DDR4 = 30 €, 32 GB = 60 €
 DDR4 = 30

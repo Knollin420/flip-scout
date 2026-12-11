@@ -377,8 +377,9 @@ BUNDLE_SCHEMA = {
                     "bezeichnung": {"type": "string"},
                     "anzahl": {"type": "integer"},
                     "defekt": {"type": "string", "enum": ["nein", "ja", "unklar"]},
+                    "erscheinungsjahr": {"type": "integer"},
                 },
-                "required": ["art", "bezeichnung", "anzahl", "defekt"],
+                "required": ["art", "bezeichnung", "anzahl", "defekt", "erscheinungsjahr"],
                 "additionalProperties": False,
             },
         },
@@ -404,7 +405,10 @@ BUNDLE_SYSTEM = (
     "'SSD NVMe 1 TB' / 'SSD SATA 500 GB'; HDD 'HDD 2 TB'; Netzteil 'Netzteil 650 W'. "
     "Ist ein Modell nicht lesbar, schreibe nur, was sicher ist (z.B. 'Grafikkarte, Modell "
     "unklar') – NIE raten. anzahl: wie viele gleiche Stück. defekt: 'ja' nur wenn Text oder "
-    "Foto einen Defekt zeigt, 'unklar' bei 'ungetestet'/'für Bastler', sonst 'nein'.\n"
+    "Foto einen Defekt zeigt, 'unklar' bei 'ungetestet'/'für Bastler', sonst 'nein'. "
+    "erscheinungsjahr: bei CPU und Grafikkarte das Jahr, in dem das Modell auf den Markt kam "
+    "(z.B. i3-540: 2010, GTX 970: 2014, Ryzen 5 3600: 2019); 0 bei anderen Teilen oder wenn "
+    "das Modell unklar ist.\n"
     "- verhandelbar: 'nein' bei Fixpreis/'nicht verhandelbar', 'ja' bei VB, sonst 'unklar'.\n"
     "- zusammenfassung: ein kurzer Satz (was ist es, Zustand)."
 )

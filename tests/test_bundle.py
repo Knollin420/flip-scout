@@ -42,7 +42,13 @@ def log_prices(store):
 
 
 def part(art, name, count=1, defect="nein"):
-    return {"art": art, "bezeichnung": name, "anzahl": count, "defekt": defect}
+    return {
+        "art": art,
+        "bezeichnung": name,
+        "anzahl": count,
+        "defekt": defect,
+        "erscheinungsjahr": 0,
+    }
 
 
 def answer(*parts, whole="nein", paket="ja"):
@@ -92,7 +98,7 @@ def test_free_bundle_check():
     assert b.bundle_problem(wh_item(1, "Konvolut", 350), CATALOG, 300) == "über Höchstpreis 300 €"
 
 
-def test_valuation_lower_bound_defects_and_flat_prices(store):
+def test_valuation_lower_bound_defects_psu_and_case_zero(store):
     log_prices(store)
     from flip_scout.market import price_stats
 
@@ -103,15 +109,17 @@ def test_valuation_lower_bound_defects_and_flat_prices(store):
             part("grafikkarte", "RTX 3070", defect="ja"),
             part("ssd", "SATA 1 TB", count=2),
             part("hdd", "HDD 2 TB"),
+            part("netzteil", "Netzteil 850 W"),
+            part("gehaeuse", "Gehäuse"),
         ),
         CATALOG,
     )
     v = b.value(parts, stats, CATALOG, whole_pc=True)
-    # CPU 45 + 2x SSD 60 + PSU 20 + case 20 (flat, whole PC); GPU defective, HDD unknown
-    assert v.value == 45 + 120 + 20 + 20
+    # CPU 45 + 2x SSD 60; GPU defective, HDD unknown, PSU and case 0 € (owner 11.12.2026)
+    assert v.value == 45 + 120
     lines = "\n".join(v.lines())
     assert "RTX 3070: 0 € (defekt)" in lines and "HDD 2 TB: ohne Preis" in lines
-    assert "2× SSD SATA 1000 GB: 120 €" in lines and "Gehäuse: 20 € pauschal" in lines
+    assert "2× SSD SATA 1000 GB: 120 €" in lines and "Gehäuse: 0 €" in lines
 
 
 def test_text_names_the_parts_no_ai_needed(env, store, cfg):
@@ -159,12 +167,40 @@ def test_not_a_bundle_by_ai(env, store, cfg):
     assert notifier.hits == []
 
 
-def test_whole_pc_gets_psu_and_case(env, store, cfg):
+def test_whole_pc_without_psu_and_case_value(env, store, cfg):
     pc = answer(part("cpu", "Ryzen 5 3600"), part("grafikkarte", "RTX 3070"), whole="ja")
     pipe, wh, ai, notifier = bundle_env(env, store, cfg, pc)
-    item = wh_item(1, "Gaming PC", 270, category="5833")
+    item = wh_item(1, "Gaming PC", 250, category="5833")
     assert run(pipe, wh, item, "Gaming PC, läuft, siehe Bilder").hits == 1
-    assert "Teilewert ≈ 335 €" in notifier.hits[0]  # 45 + 250 + 20 + 20
+    assert "Teilewert ≈ 295 €" in notifier.hits[0]  # 45 + 250, no PSU/case
+
+
+def test_cpu_or_gpu_before_2016_rules_out(env, store, cfg):
+    old_pc = answer(
+        part("cpu", "Intel Core i3-540") | {"erscheinungsjahr": 2010},
+        part("grafikkarte", "RTX 3070") | {"erscheinungsjahr": 2020},
+        whole="ja",
+    )
+    pipe, wh, ai, notifier = bundle_env(env, store, cfg, old_pc)
+    run(pipe, wh, wh_item(1, "Älterer PC", 39, category="5833"), "")
+    assert notifier.hits == [] and len(ai.bundle_calls) == 1
+
+
+def test_age_rule():
+    def parts(*raw):
+        return b.ai_parts(answer(*raw), CATALOG)
+
+    old = part("grafikkarte", "GTX 970") | {"erscheinungsjahr": 2014}
+    assert "von 2014" in b.age_problem(parts(old), CATALOG)
+    assert "i5-6500 ist von 2015" in b.age_problem(parts(part("cpu", "i5-6500")), CATALOG)
+    assert b.age_problem(parts(part("cpu", "i5-7500")), CATALOG) is None  # catalog: 2017
+    unclear = part("cpu", "CPU, Modell unklar")  # year 0: not ruled out (value 0 anyway)
+    assert b.age_problem(parts(unclear, part("kuehler", "Kühler")), CATALOG) is None
+
+
+def test_fixed_price_beats_the_log():
+    book = b.PriceBook({"GT 1030": stat(10, 40)}, {}, fixed={"GT 1030": 10})
+    assert book.price("GT 1030") == (10, "fester Preis")
 
 
 def test_willhaben_deal_limit_is_value_minus_margin(env, store, cfg):

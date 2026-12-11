@@ -12,7 +12,8 @@ without naming the parts. The bot values such a listing by its parts:
 4. a hit if the parts are worth at least `bundle_margin` (40 €) more than the price
 
 Parts without a catalog entry or without logged prices count 0 € (the value is a lower
-bound). Defective parts count 0 €. PSU and case of a whole PC: flat prices.
+bound). Defective parts count 0 €, PSU and case always 0 €. A CPU or GPU released
+before 2016 rules the listing out (owner 11.12.2026).
 The AI only lists the parts it sees (JSON); the value and the decision are made here.
 """
 
@@ -84,6 +85,7 @@ class Part:
     price: float | None = None  # per piece
     flat: bool = False
     source: str = ""  # where the price comes from (PriceBook)
+    year: int = 0  # CPU/GPU: release year (AI), 0 = unknown
 
     @property
     def total(self) -> float:
@@ -157,7 +159,8 @@ def ai_parts(data: dict, catalog: Catalog) -> list[Part]:
         count = max(1, int(raw.get("anzahl") or 1))
         defect = raw.get("defekt") if raw.get("defekt") in ("ja", "nein", "unklar") else "unklar"
         key = CASE_KEY if kind == "gehaeuse" else _key_for(kind, name, catalog)
-        parts.append(Part(kind, name or kind, count, key, defect))
+        year = int(raw.get("erscheinungsjahr") or 0)
+        parts.append(Part(kind, name or kind, count, key, defect, year=year))
     return parts
 
 
@@ -224,13 +227,17 @@ class PriceBook:
         all_min: int = 2,
         days: float = 21,
         ram_per_16gb: dict[str, float] | None = None,
+        fixed: dict[str, float] | None = None,
     ):
         self.ram_per_16gb = ram_per_16gb or {}
+        self.fixed = fixed or {}
         self.recent, self.whole = recent, whole
         self.own, self.limits = own or {}, limits or {}
         self.recent_min, self.all_min, self.days = recent_min, all_min, days
 
     def price(self, key: str) -> tuple[float | None, str]:
+        if key in self.fixed:  # the owner's fixed price beats the log
+            return float(self.fixed[key]), "fester Preis"
         ram = re.match(r"^(DDR\d) (\d+) GB$", key)
         if ram and ram.group(1) in self.ram_per_16gb:
             # owner 11.12.2026: RAM only by its total size, e.g. DDR4 30 € per 16 GB
@@ -261,24 +268,40 @@ def owner_limits(profiles: dict) -> dict[str, float]:
     return out
 
 
-def value(parts: list[Part], book: PriceBook, catalog: Catalog, whole_pc: bool) -> Valuation:
-    """Prices the parts (PriceBook); PSU (if its class has no price) and case at the
-    owner's flat prices. A whole PC always has a PSU and a case."""
-    parts = [Part(**p.__dict__) for p in parts]
-    if whole_pc:
-        if not any(p.kind == "netzteil" for p in parts):
-            parts.append(Part("netzteil", "Netzteil", key="Netzteil"))
-        if not any(p.kind == "gehaeuse" for p in parts):
-            parts.append(Part("gehaeuse", CASE_KEY, key=CASE_KEY))
+ZERO_KINDS = ("netzteil", "gehaeuse")  # owner 11.12.2026: PSU and case count 0 €
+OLD_CPU_GROUPS = {"Intel 6. Gen (LGA1151)"}  # released 2015
+MIN_YEAR = 2016  # owner 11.12.2026: CPU and GPU not released before 2016
+
+
+def age_problem(parts: list[Part], catalog: Catalog) -> str | None:
+    """A CPU or GPU released before 2016 rules the listing out. Catalog parts: by their
+    group (only Intel's 6th generation is older); other models: the AI's release year."""
+    cpu_groups = catalog.cpus
     for p in parts:
-        price, source = book.price(p.key) if p.key and p.kind != "gehaeuse" else (None, "")
+        if p.kind not in ("cpu", "grafikkarte"):
+            continue
+        what = "CPU" if p.kind == "cpu" else "Grafikkarte"
+        if p.key in cpu_groups:
+            if cpu_groups[p.key] in OLD_CPU_GROUPS:
+                return f"{what} {p.key} ist von 2015 (vor {MIN_YEAR})"
+            continue
+        if p.key in catalog.gpus:
+            continue
+        if 0 < p.year < MIN_YEAR:
+            return f"{what} {p.name} ist von {p.year} (vor {MIN_YEAR})"
+    return None
+
+
+def value(parts: list[Part], book: PriceBook, catalog: Catalog, whole_pc: bool) -> Valuation:
+    """Prices the parts (PriceBook). PSU and case always count 0 € (owner 11.12.2026)."""
+    parts = [Part(**p.__dict__) for p in parts]
+    for p in parts:
+        if p.kind in ZERO_KINDS:
+            p.price, p.source = 0.0, ""
+            continue
+        price, source = book.price(p.key) if p.key else (None, "")
         if price is not None:
             p.price, p.source = price, source
-        elif p.kind == "netzteil" and "psu" in catalog.flat_prices:
-            p.price, p.flat = catalog.flat_prices["psu"], True
-            p.key = p.key or "Netzteil"
-        elif p.kind == "gehaeuse" and "case" in catalog.flat_prices:
-            p.price, p.flat = catalog.flat_prices["case"], True
     return Valuation(parts)
 
 

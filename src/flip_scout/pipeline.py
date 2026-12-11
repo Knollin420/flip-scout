@@ -520,6 +520,7 @@ class Pipeline:
             bundles.owner_limits(self.cfg.profiles),
             days=profile.bundle_days,
             ram_per_16gb=profile.ram_per_16gb,
+            fixed=profile.fixed_prices,
         )
         whole = bundles.is_whole_pc(item)
         need = item.price + profile.bundle_margin
@@ -543,6 +544,8 @@ class Pipeline:
             return self._skip(search, item, "KI: kein Konvolut/PC")
         whole = whole or data.get("komplett_pc") == "ja"
         found = bundles.ai_parts(data, self.catalog)
+        if old := bundles.age_problem(bundles.merge(found, in_text), self.catalog):
+            return self._skip(search, item, f"{len(photos)} Fotos: {old}")
         val = bundles.value(bundles.merge(found, in_text), book, self.catalog, whole)
         stage = f"{len(photos)} Fotos"
         more = item.photo_urls[len(photos) : self.cfg.ai.max_full_photos]
@@ -563,6 +566,8 @@ class Pipeline:
                         item, rest, first_photo=len(photos) + 1, known=known or "(keine)"
                     ).data
                     found = bundles.ai_parts(data, self.catalog)
+                    if old := bundles.age_problem(bundles.merge(found, in_text), self.catalog):
+                        return self._skip(search, item, f"alle Fotos: {old}")
                     val = bundles.value(bundles.merge(found, in_text), book, self.catalog, whole)
                     stage = f"{len(photos) + len(rest)} Fotos"
                 except AIUnavailable as exc:
