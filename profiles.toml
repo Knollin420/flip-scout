@@ -576,6 +576,83 @@ ok_defects = []
 no_go = ["defekt, kaputt oder ungetestet"]
 check_icloud = false
 
+[profile.konvolut]
+# Konvolute und ganze PCs, nur willhaben Wien (Besitzer 11.12.2026, siehe src/flip_scout/bundle.py):
+# Wert = Summe der Teile (günstigste 30 % der letzten 3 Wochen laut Log; unbekannte/defekte Teile 0 €,
+# Netzteil/Gehäuse pauschal). Gemeldet, wenn die Teile mindestens 40 € mehr wert sind als der Preis.
+# KI nur, wenn der Text nichts hergibt: erst 3 Fotos, ab 40 % des Preises alle Fotos.
+label = "Konvolut / PC"
+emoji = "🧰"
+bundle = true
+bundle_max_price = 300
+bundle_margin = 40
+bundle_days = 21
+min_price = 20
+exclude = ["suche", "gesucht", "tausche", "mac", "imac", "macbook", "apple", "raspberry", "atari",
+  "commodore", "amiga", "compute stick", "thin client", "laptop", "notebook", "maus", "tastatur",
+  "nur ovp", "leere ovp"]
+exclude_desc = ["ich suche", "nur tausch"]
+
+[profile.konvolut.part_prices]
+# Preise des Besitzers (11.12.2026) für Teile, zu denen das Log noch zu wenig weiß (unter 4 Angeboten
+# in 3 Wochen und unter 2 im ganzen Log). Danach gilt das Limit aus den anderen Suchen, sonst 0 €.
+"Ryzen 5 5600" = 80
+"Ryzen 7 3700X" = 50
+"Ryzen 5 7600X" = 100
+"Ryzen 5 9600X" = 100
+"Ryzen 7 7700X" = 140
+"Ryzen 9 7950X" = 180
+"Ultra 5 225" = 80
+"Ultra 7 265K" = 200
+"Ultra 9 285K" = 200
+"i3-9100" = 20
+"i5-7400" = 15
+"i5-7500" = 15
+"i5-7600" = 15
+"i5-8500" = 15
+"i5-9600K" = 50
+"i5-10400" = 70
+"i5-11400" = 70
+"i5-14400" = 100
+"GTX 1070 Ti" = 90
+"RTX 2060 Super" = 130
+"RTX 2070" = 130
+"RTX 2070 Super" = 150
+"RTX 2080" = 170
+"RTX 2080 Super" = 190
+"RTX 3080 Ti" = 450
+"RTX 5060 Ti" = 500
+"RTX 5070" = 550
+"RX 7800 XT" = 400
+"RX 9070" = 500
+"RX 9070 GRE" = 500
+"TITAN X" = 120
+"B150" = 20
+"B460" = 30
+"B760" = 40
+"X670" = 50
+"X870E" = 80
+"Z170" = 30
+"Z390" = 50
+"Z690" = 80
+"Z890" = 90
+"i5-14600K" = 100
+"i7-8700" = 30
+"i7-10700" = 60
+"i7-10700K" = 60
+"i7-12700" = 80
+"i9-14900K" = 200
+"SSD SATA 2000 GB" = 140
+"SSD NVMe 2000 GB" = 140
+"SSD SATA 4000 GB" = 240
+"SSD NVMe 4000 GB" = 240
+"SSD NVMe 480 GB" = 30
+
+[profile.konvolut.ram_per_16gb]
+# RAM in Konvoluten immer nur nach Gesamtmenge (Besitzer 11.12.2026): z.B. 2x 8 GB DDR4 = 30 €, 32 GB = 60 €
+DDR4 = 30
+DDR5 = 130
+
 [profile.oled_monitor]
 label = "OLED-Monitor"
 emoji = "📺"

@@ -38,6 +38,18 @@ class AIResponse:
     cache_write_tokens: int = 0  # written to the cache (cost 125 % once)
 
 
+BUNDLE_PART_KINDS = [
+    "cpu",
+    "grafikkarte",
+    "mainboard",
+    "ram",
+    "ssd",
+    "hdd",
+    "netzteil",
+    "gehaeuse",
+    "kuehler",
+    "sonstiges",
+]
 AGE_CLASSES = ["vor 2015", "2015-2017", "2018-2020", "ab 2021", "unklar"]
 
 # yes/no facts of a laptop datasheet; which of them rule a listing out decides each
@@ -351,6 +363,53 @@ CHAT_SYSTEM = (
 )
 
 
+BUNDLE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "ist_paket": {"type": "string", "enum": ["ja", "nein"]},
+        "komplett_pc": {"type": "string", "enum": ["ja", "nein"]},
+        "teile": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "art": {"type": "string", "enum": BUNDLE_PART_KINDS},
+                    "bezeichnung": {"type": "string"},
+                    "anzahl": {"type": "integer"},
+                    "defekt": {"type": "string", "enum": ["nein", "ja", "unklar"]},
+                },
+                "required": ["art", "bezeichnung", "anzahl", "defekt"],
+                "additionalProperties": False,
+            },
+        },
+        "verhandelbar": {"type": "string", "enum": ["ja", "nein", "unklar"]},
+        "zusammenfassung": {"type": "string"},
+    },
+    "required": ["ist_paket", "komplett_pc", "teile", "verhandelbar", "zusammenfassung"],
+    "additionalProperties": False,
+}
+
+BUNDLE_SYSTEM = (
+    "Du liest willhaben-Anzeigen mit PC-Teilen (Konvolute, Pakete, Bundles) oder ganzen PCs "
+    "aus. Viele Verkäufer kennen ihre Teile nicht: lies Modellnamen von den Fotos ab "
+    "(Aufdrucke auf Grafikkarten, CPU-Deckel, Mainboard, RAM-Etiketten, SSD-Aufkleber, "
+    "Netzteil-Typenschild, Systeminfo-Screenshots). Antworte nur mit JSON:\n"
+    "- ist_paket: 'ja' bei mehreren PC-Teilen oder einem ganzen PC, 'nein' bei einem "
+    "einzelnen Teil, Zubehör, Suchanzeige, Laptop, Mac, Konsole.\n"
+    "- komplett_pc: 'ja', wenn es ein zusammengebauter PC ist.\n"
+    "- teile: JEDES Teil, das im Text steht ODER auf den Fotos sicher zu erkennen ist. "
+    "bezeichnung so genau wie möglich und in dieser Form: CPU 'Ryzen 5 3600' / "
+    "'Intel Core i5-8400'; Grafikkarte 'RTX 3060 Ti' / 'RX 580' / 'GTX 1660 Super'; "
+    "Mainboard mit Chipsatz 'MSI B450 Tomahawk'; RAM 'DDR4 2x8 GB' (Typ und Größe); SSD "
+    "'SSD NVMe 1 TB' / 'SSD SATA 500 GB'; HDD 'HDD 2 TB'; Netzteil 'Netzteil 650 W'. "
+    "Ist ein Modell nicht lesbar, schreibe nur, was sicher ist (z.B. 'Grafikkarte, Modell "
+    "unklar') – NIE raten. anzahl: wie viele gleiche Stück. defekt: 'ja' nur wenn Text oder "
+    "Foto einen Defekt zeigt, 'unklar' bei 'ungetestet'/'für Bastler', sonst 'nein'.\n"
+    "- verhandelbar: 'nein' bei Fixpreis/'nicht verhandelbar', 'ja' bei VB, sonst 'unklar'.\n"
+    "- zusammenfassung: ein kurzer Satz (was ist es, Zustand)."
+)
+
+
 class AIChecker:
     def __init__(self, api_key: str, model: str, client=None):
         self.model = model
@@ -421,6 +480,60 @@ class AIChecker:
         except anthropic.APIStatusError as exc:
             raise AIUnavailable(f"HTTP {exc.status_code}: {exc.message}") from exc
 
+        return _parse(resp)
+
+    def bundle(
+        self,
+        item: Item,
+        images: list[tuple[bytes, str]],
+        first_photo: int = 1,
+        known: str = "",
+    ) -> AIResponse:
+        """Bundle / whole PC: the list of parts (text + photos). first_photo: number of the
+        first photo sent (the remaining photos after the first check); known: the part
+        list so far, the AI returns the complete, corrected list."""
+        import anthropic
+
+        content: list[dict] = []
+        for i, (data, media_type) in enumerate(images, start=first_photo):
+            content.append({"type": "text", "text": f"Foto {i}:"})
+            content.append(
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": media_type,
+                        "data": base64.standard_b64encode(data).decode("ascii"),
+                    },
+                }
+            )
+        task = "Liste alle Teile dieser Anzeige auf (Text und Fotos)."
+        if known:
+            task = (
+                f"Die Fotos 1-{first_photo - 1} wurden schon geprüft, Teile bisher:\n{known}\n"
+                "Hier sind die restlichen Fotos. Gib die VOLLSTÄNDIGE Teileliste zurück "
+                "(bisherige Liste, ergänzt und korrigiert; dasselbe Teil nicht doppelt zählen)."
+            )
+        content.append({"type": "text", "text": f"{task}\n\n{build_listing_text(item)}"})
+        try:
+            resp = self.client.messages.create(
+                model=self.model,
+                max_tokens=2000,
+                thinking={"type": "disabled"},
+                system=[
+                    {"type": "text", "text": BUNDLE_SYSTEM, "cache_control": {"type": "ephemeral"}}
+                ],
+                messages=[{"role": "user", "content": content}],
+                output_config={"format": {"type": "json_schema", "schema": BUNDLE_SCHEMA}},
+            )
+        except (
+            anthropic.RateLimitError,
+            anthropic.InternalServerError,
+            anthropic.APIConnectionError,
+        ) as exc:
+            raise AIRetryLater(str(exc)) from exc
+        except anthropic.APIStatusError as exc:
+            raise AIUnavailable(f"HTTP {exc.status_code}: {exc.message}") from exc
         return _parse(resp)
 
     def parse_reply(self, our_message: str, replies: list[str], asking: float) -> AIResponse:

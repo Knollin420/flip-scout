@@ -174,6 +174,22 @@ Code, Commits und README auf Englisch.
   ab 3 Stück (`min_units = 3`, KI zählt `stueckzahl`; `min_units_in_title`: Titel muss Anzahl
   oder Set/Lot/Pack nennen). Steckertyp muss in Österreich passen.
 
+## Konvolute und ganze PCs (seit 11.12.2026, nur willhaben Wien)
+
+- Profil `konvolut` (`bundle = true`, `src/flip_scout/bundle.py`), Suchen „Konvolut · willhaben“
+  (PC-Komponenten 5878) und „Komplett-PC · willhaben“ (PCs 5833). Höchstpreis 300 €.
+- Kostenlos: Konvolut-Wort im Titel oder ≥ 2 verschiedene Teile (in 5833 ist alles ein PC); Teile im
+  Text über den Katalog. Nennt der Text eine konkrete CPU/GPU und verweist nicht auf die Fotos →
+  Entscheidung nur nach Text (keine KI). Sonst KI (`AIChecker.bundle`, nur Teileliste als JSON):
+  erst 3 Fotos; erreichen die Teile ≥ 40 % des Preises, auch die restlichen Fotos (bis 12).
+- Wert pro Teil (`bundle.PriceBook`): p30 der letzten 3 Wochen (ab 4 Angeboten), sonst p30 des ganzen
+  Logs (ab 2), sonst Besitzer-Preis `[profile.konvolut.part_prices]` (11.12.), sonst Limit der anderen
+  Suchen (GPU, Ryzen-Gruppen, RAM, SSD ab 960 GB), sonst 0 €;
+  RAM immer nur nach Gesamtmenge (`ram_per_16gb`: DDR4 30 €, DDR5 130 € pro 16 GB, Log zählt nicht);
+  unbekannte Teile 0 €, defekte 0 €, Netzteil/Gehäuse pauschal (ganzer PC hat immer beide).
+  Treffer, wenn Teilewert ≥ Preis + 40 €. willhaben-Limit für die Verhandlung = Teilewert − 40 €.
+- Pakete zählen nicht mehr als Einzelteil-Preis (`market.BUNDLE_TITLE`, Titel mit ≥ 2 Teilen → ok = 0).
+
 ## OLED-Monitor (seit 06.12.2026)
 
 - Nur willhaben (Besitzer): Kategorie Monitore `computer-tablets/monitore-lautsprecher/monitore-5849`

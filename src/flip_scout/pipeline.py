@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
+from . import bundle as bundles
 from .ai import AIChecker, AIResponse, AIRetryLater, AIUnavailable
 from .config import Config, Profile
 from .cpu import UNKNOWN as CPU_UNKNOWN
@@ -383,6 +384,12 @@ class Pipeline:
         )
         if problem:
             return self._skip(search, item, problem)
+        if profile.bundle:
+            if item.source != "willhaben":
+                return self._skip(search, item, "Konvolut-Suche nur auf willhaben")
+            problem = bundles.bundle_problem(item, self.catalog, profile.bundle_max_price)
+            if problem:
+                return self._skip(search, item, problem)
 
         # 2. + 3. description
         self._pause(s.pause_between_details)
@@ -401,6 +408,8 @@ class Pipeline:
             return self._skip(search, item, problem)
 
         full_text = f"{item.title}\n{item.description}"
+        if profile.bundle:
+            return self._process_bundle(search, profile, item, full_text)
         if profile.cpu_check == "ddr5":
             kind, word = ram_from_text(full_text)
             if kind == "old":  # free: the listing itself names DDR4/DDR3
@@ -494,6 +503,109 @@ class Pipeline:
         return self._deliver(
             search, profile, item, ai_data, decision.warnings + warnings, sure=sure
         )
+
+    def _process_bundle(self, search: Search, profile: Profile, item: Item, text: str) -> bool:
+        """Bundle / whole PC (owner 11.12.2026, bundle.py): valued by its parts. The text
+        first (free); the AI only when the text does not decide: first 3 photos, all photos
+        if those already reach 40 % of the price. A hit if the parts are worth at least
+        bundle_margin more than the asking price."""
+        if self.catalog is None:
+            return self._skip(search, item, "Komponenten-Katalog fehlt")
+        from .market import price_stats
+
+        book = bundles.PriceBook(
+            price_stats(self.store, days=profile.bundle_days, now=self.now()),
+            price_stats(self.store, days=3650, now=self.now()),
+            profile.part_prices,
+            bundles.owner_limits(self.cfg.profiles),
+            days=profile.bundle_days,
+            ram_per_16gb=profile.ram_per_16gb,
+        )
+        whole = bundles.is_whole_pc(item)
+        need = item.price + profile.bundle_margin
+        in_text = bundles.text_parts(text, self.catalog)
+        val = bundles.value(in_text, book, self.catalog, whole)
+        if val.value < need and bundles.text_decides(text):
+            return self._skip(
+                search,
+                item,
+                f"laut Text Teilewert {val.value:.0f} € < Preis + {profile.bundle_margin:g} €",
+            )
+        if not self.ai_budget_left():
+            return self._skip(search, item, "KI nicht verfügbar oder Tageslimit erreicht")
+        warnings: list[str] = []
+        photos = self._photos(item, count=profile.bundle_first_photos)
+        try:
+            data = self._ai_bundle(item, photos).data
+        except AIUnavailable as exc:
+            return self._skip(search, item, f"KI-Fehler: {exc}")
+        if data.get("ist_paket") == "nein":
+            return self._skip(search, item, "KI: kein Konvolut/PC")
+        whole = whole or data.get("komplett_pc") == "ja"
+        found = bundles.ai_parts(data, self.catalog)
+        val = bundles.value(bundles.merge(found, in_text), book, self.catalog, whole)
+        stage = f"{len(photos)} Fotos"
+        more = item.photo_urls[len(photos) : self.cfg.ai.max_full_photos]
+        if (
+            val.value < need
+            and val.value >= profile.bundle_more_photos_share * item.price
+            and more
+            and self.ai_budget_left()
+        ):
+            # the first photos already show a good part of the price: look at all of them
+            rest = self._photos(item, count=self.cfg.ai.max_full_photos)[len(photos) :]
+            known = "\n".join(
+                f"- {p.count}× {p.name} ({p.kind}, defekt: {p.defect})" for p in found
+            )
+            if rest:
+                try:
+                    data = self._ai_bundle(
+                        item, rest, first_photo=len(photos) + 1, known=known or "(keine)"
+                    ).data
+                    found = bundles.ai_parts(data, self.catalog)
+                    val = bundles.value(bundles.merge(found, in_text), book, self.catalog, whole)
+                    stage = f"{len(photos) + len(rest)} Fotos"
+                except AIUnavailable as exc:
+                    warnings.append(f"⚠️ Restliche Fotos nicht geprüft ({exc})")
+        if val.value < need:
+            return self._skip(
+                search,
+                item,
+                f"{stage}: Teilewert {val.value:.0f} € < Preis + {profile.bundle_margin:g} €",
+            )
+        ai_data = {
+            "modell": "Komplett-PC" if whole else "Konvolut",
+            "zustand": data.get("zusammenfassung", ""),
+            "verhandelbar": data.get("verhandelbar", "unklar"),
+            "bundle_limit": round(val.value - profile.bundle_margin),
+            "teile": data.get("teile", []),
+        }
+        warnings = [
+            f"💰 Teilewert ≈ {val.value:.0f} € · Preis {item.price:.0f} € · "
+            f"Spanne +{val.value - item.price:.0f} €",
+            f"🧩 Teile (günstigste 30 % der letzten {profile.bundle_days:g} Tage, {stage}):",
+            *val.lines(),
+            *warnings,
+        ]
+        return self._deliver(search, profile, item, ai_data, warnings)
+
+    def _ai_bundle(self, item: Item, photos, first_photo: int = 1, known: str = "") -> AIResponse:
+        assert self.ai is not None
+        try:
+            resp = self.ai.bundle(item, photos, first_photo=first_photo, known=known)
+        except AIRetryLater as exc:
+            raise RetryItem(f"KI vorübergehend nicht erreichbar: {exc}") from exc
+        except AIUnavailable as exc:
+            self._credit_alert(exc)
+            raise
+        finally:
+            self._count("ai_calls")
+        self._count("tokens_in", resp.input_tokens)
+        self._count("tokens_out", resp.output_tokens)
+        self._count("tokens_cache_read", resp.cache_read_tokens)
+        self._count("tokens_cache_write", resp.cache_write_tokens)
+        self._last_ai = resp.data
+        return resp
 
     def _photos(self, item: Item, count: int | None = None) -> list[tuple[bytes, str]]:
         count = self.cfg.ai.max_images if count is None else count
@@ -992,7 +1104,10 @@ class Pipeline:
     def _deal_terms(self, item: Item, ai_data: dict | None) -> tuple[float | None, float | None]:
         """(owner's limit, price proposal if the asking price is above the limit)."""
         o_profile, o_search = self._original
-        limit = original_limit(o_profile, o_search, ai_data, item.title)
+        if (ai_data or {}).get("bundle_limit") is not None:
+            limit = float(ai_data["bundle_limit"])  # bundle: parts value minus the margin
+        else:
+            limit = original_limit(o_profile, o_search, ai_data, item.title)
         if limit is None or item.price <= limit:
             return limit, None
         s = self.cfg.settings

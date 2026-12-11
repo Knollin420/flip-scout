@@ -117,6 +117,8 @@ def market_row(item, catalog: Catalog, now: float) -> dict:
         found = {own: found[own]} if own in found else {}
     own_keys = found.get(PART_COMPONENTS.get(kind, ""), [])
     ok = is_genuine_part(kind, item.title, item.description, item.condition, found)
+    if len(find_components(item.title, catalog)) >= 2:
+        ok = False  # "B450 Tomahawk + Ryzen 5 3600": a bundle, not the price of one part
     return listing_row(
         item,
         now,
@@ -222,6 +224,8 @@ def price_stats(
             continue
         if JUNK.search(row["title"]) or JUNK_TEXT.search((row["text"] or "")[:200]):
             continue
+        if BUNDLE_TITLE.search(row["title"] or ""):
+            continue  # bundles are not the price of one part (also for old rows)
         prices.setdefault(row["product"], []).append(float(row["price"]))
     stats = {}
     for key, values in prices.items():
@@ -272,6 +276,10 @@ JUNK = re.compile(
     re.I,
 )
 JUNK_TEXT = re.compile(r"\bnur\s+(?:die\s+)?(?:original)?(?:ovp|verpackung|karton)\b", re.I)
+# bundle words in a title: the price is for several parts (left out of the statistics)
+BUNDLE_TITLE = re.compile(
+    r"konvolut|bundle|paket|sammlung|aufl[öo]sung|restposten|\blot\b|\bcombo\b", re.I
+)
 OUTLIER = 0.3  # with 3+ prices: below 30 % of the median is no real offer (box, typo)
 
 

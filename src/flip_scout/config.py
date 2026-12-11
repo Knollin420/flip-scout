@@ -209,6 +209,16 @@ class Profile:
     reject_flags: list[str] = field(default_factory=list)  # datasheet yes/no fields that rule out
     defect_flags: bool = False  # this profile's AI answer has the yes/no defect fields
     hidden: bool = False  # not offered in Telegram (e.g. a datasheet profile)
+    # Bundles / whole PCs (owner 11.12.2026, willhaben only, see bundle.py): valued by
+    # their parts; a hit if the parts are worth at least bundle_margin more than the price
+    bundle: bool = False
+    bundle_max_price: float = 300.0
+    bundle_margin: float = 40.0
+    bundle_days: float = 21.0  # part prices: cheapest 30 % mark of the last 3 weeks
+    bundle_first_photos: int = 3
+    bundle_more_photos_share: float = 0.4  # first photos reach 40 % of the price -> all photos
+    part_prices: dict[str, float] = field(default_factory=dict)  # owner's prices, thin logs
+    ram_per_16gb: dict[str, float] = field(default_factory=dict)  # bundle RAM: € per 16 GB
 
     def __post_init__(self) -> None:
         if not self.label:
@@ -287,6 +297,8 @@ def load_config(
     for key, praw in raw.get("profile", {}).items():
         praw = dict(praw)
         praw["max_prices"] = {str(k): float(v) for k, v in praw.get("max_prices", {}).items()}
+        praw["part_prices"] = {str(k): float(v) for k, v in praw.get("part_prices", {}).items()}
+        praw["ram_per_16gb"] = {str(k): float(v) for k, v in praw.get("ram_per_16gb", {}).items()}
         profiles[key] = _pick(Profile, praw, key=key)
     for p in profiles.values():
         if p.interval_minutes is not None and p.interval_minutes < MIN_PROFILE_INTERVAL_MINUTES:

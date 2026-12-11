@@ -89,6 +89,15 @@ class FakeAI:
         data = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         return AIResponse(data=dict(data), input_tokens=300, output_tokens=50)
 
+    bundle_answers: list[dict] = []
+    bundle_calls: list[tuple] = []
+
+    def bundle(self, item, images, first_photo=1, known=""):
+        self.bundle_calls = [*self.bundle_calls, (item.id, len(images), first_photo, known)]
+        answers = self.bundle_answers
+        data = answers[min(len(self.bundle_calls), len(answers)) - 1]
+        return AIResponse(dict(data), 2000, 300)
+
     chat_answer: dict = {"status": "loeschen", "grund": "nichts vereinbart"}
     chats: list[str] = []
 
