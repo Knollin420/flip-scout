@@ -262,5 +262,43 @@ def test_ram_only_by_total_size():
     assert book.price("DDR4 16 GB") == (30, "RAM-Formel")  # the log does not count for RAM
     assert book.price("DDR4 32 GB") == (60, "RAM-Formel")
     assert book.price("DDR5 8 GB") == (65, "RAM-Formel")
-    parts = b.ai_parts(answer(part("ram", "DDR4 2x8 GB", count=2)), CATALOG)  # 2 kits
-    assert b.value(parts, book, CATALOG, whole_pc=False).value == 60
+    # "2x8 GB" is the total already: anzahl 2 must not double it (owner 11.12.2026)
+    parts = b.ai_parts(answer(part("ram", "DDR4 16 GB (2x8 GB)", count=2)), CATALOG)
+    assert b.value(parts, book, CATALOG, whole_pc=False).value == 30
+    parts = b.ai_parts(answer(part("ram", "DDR4 8 GB", count=2)), CATALOG)  # two sticks
+    assert b.value(parts, book, CATALOG, whole_pc=False).value == 30
+
+
+def test_hdd_capacity_is_no_ssd():
+    from flip_scout.components import find_ssds
+
+    text = "Gaming PC Ryzen 5 2600, RX 580, 16 GB RAM, 240 GB SSD und 1 TB HDD"
+    assert find_ssds(text, CATALOG) == ["SSD SATA 240 GB"]
+    assert find_ssds("1TB Festplatte, 500GB NVMe M.2", CATALOG) == ["SSD NVMe 500 GB"]
+
+
+def test_ai_list_wins_over_the_text_per_kind():
+    ai = b.ai_parts(answer(part("ssd", "SSD SATA 240 GB")), CATALOG)
+    text = b.text_parts("SSD 240 GB, SSD 1 TB, Ryzen 5 2600", CATALOG)
+    merged = b.merge(ai, text)
+    assert [p.key for p in merged if p.kind == "ssd"] == ["SSD SATA 240 GB"]
+    assert any(p.key == "Ryzen 5 2600" for p in merged)  # a kind the AI did not list
+
+
+def test_reported_case_is_no_hit_any_more(env, store, cfg):
+    """The 'Gaming Pc' for 250 € (11.12.2026): AI parts as then, the owner's fixed prices."""
+    cfg_answer = answer(
+        part("cpu", "Ryzen 5 2600") | {"erscheinungsjahr": 2018},
+        part("grafikkarte", "RX 580 8 GB") | {"erscheinungsjahr": 2017},
+        part("ram", "DDR4 16 GB (2x8 GB)", count=2),
+        part("ssd", "SSD SATA 240 GB"),
+        part("hdd", "HDD 1 TB"),
+        whole="ja",
+    )
+    pipe, wh, ai, notifier = bundle_env(env, store, cfg, cfg_answer)
+    p = cfg.profiles["konvolut"]
+    p.fixed_prices = {"Ryzen 5 2600": 15, "RX 580": 50, "SSD SATA 1000 GB": 60}
+    p.ram_per_16gb = {"DDR4": 30}
+    desc = "Gaming PC Ryzen 5 2600, RX 580, 16 GB RAM, 240 GB SSD und 1 TB HDD, siehe Fotos"
+    run(pipe, wh, wh_item(1, "Gaming Pc", 250, category="5833"), desc)
+    assert notifier.hits == []  # 15 + 50 + 30 (+ SSD 240) < 290

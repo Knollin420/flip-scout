@@ -172,14 +172,31 @@ def find_chipsets(text: str, catalog: Catalog) -> list[str]:
 _CAPACITY = re.compile(r"\b(\d+(?:[.,]\d+)?)\s*(tb|gb)\b")
 
 
+_SSD_WORD = re.compile(r"\bssd\b|nvme|\bm\.?2\b")
+_HDD_WORD = re.compile(
+    r"\bhdd\b|festplatte|hard\s?dis[ck]|\bsshd\b|\b(?:5400|7200)\s?(?:rpm|u/?min)|3[,.]5\s?(?:zoll|\"|'')"
+)
+_NEAR = 40  # characters between a capacity and its "SSD" / "HDD" word
+
+
 def find_ssds(text: str, catalog: Catalog) -> list[str]:
-    """'Samsung 970 EVO 1TB NVMe' -> ['SSD NVMe 1000 GB']. Needs 'ssd', 'nvme' or 'm.2'."""
+    """'Samsung 970 EVO 1TB NVMe' -> ['SSD NVMe 1000 GB']. A capacity counts as an SSD only
+    if the nearest storage word is SSD/NVMe/M.2 ('240 GB SSD und 1 TB HDD': only 240 GB)."""
     t = _norm(text)
-    if not re.search(r"\bssd\b|nvme|\bm\.?2\b", t):
+    ssd_words = [m.start() for m in _SSD_WORD.finditer(t)]
+    if not ssd_words:
         return []
-    kind = "NVMe" if re.search(r"nvme|\bm\.?2\b|pcie", t) else "SATA"
+    hdd_words = [m.start() for m in _HDD_WORD.finditer(t)]
     found = []
-    for amount, unit in _CAPACITY.findall(t):
+    for m in _CAPACITY.finditer(t):
+        pos = m.start()
+        to_ssd = min(abs(w - pos) for w in ssd_words)
+        to_hdd = min((abs(w - pos) for w in hdd_words), default=10**6)
+        if to_ssd > _NEAR or to_hdd < to_ssd:
+            continue
+        window = t[max(0, pos - _NEAR) : m.end() + _NEAR]
+        kind = "NVMe" if re.search(r"nvme|\bm\.?2\b|pcie", window) else "SATA"
+        amount, unit = m.group(1), m.group(2)
         gb = float(amount.replace(",", ".")) * (1000 if unit == "tb" else 1)
         size = min(catalog.ssd_capacities, key=lambda c: abs(c - gb), default=0)
         if size and abs(size - gb) <= 0.1 * size:

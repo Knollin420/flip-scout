@@ -160,14 +160,17 @@ def ai_parts(data: dict, catalog: Catalog) -> list[Part]:
         defect = raw.get("defekt") if raw.get("defekt") in ("ja", "nein", "unklar") else "unklar"
         key = CASE_KEY if kind == "gehaeuse" else _key_for(kind, name, catalog)
         year = int(raw.get("erscheinungsjahr") or 0)
+        if kind == "ram" and re.search(r"\d\s*x\s*\d", name):
+            count = 1  # "DDR4 2x8 GB" is already the total (owner: RAM by its total size)
         parts.append(Part(kind, name or kind, count, key, defect, year=year))
     return parts
 
 
 def merge(ai: list[Part], text: list[Part]) -> list[Part]:
-    """The AI's list plus catalog parts of the text the AI left out."""
-    known = {p.key for p in ai if p.key}
-    return ai + [p for p in text if p.key not in known]
+    """The AI's list plus catalog parts of the text of a kind the AI did not list at all
+    (the AI read the same text: where it lists e.g. an SSD, its list counts, no doubles)."""
+    kinds = {p.kind for p in ai}
+    return ai + [p for p in text if p.kind not in kinds]
 
 
 _RYZEN = re.compile(r"^Ryzen \d (\d{4})(\w*)$")

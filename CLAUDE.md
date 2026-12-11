@@ -187,7 +187,9 @@ Code, Commits und README auf Englisch.
   Suchen (GPU, Ryzen-Gruppen, RAM, SSD ab 960 GB), sonst 0 €;
   RAM immer nur nach Gesamtmenge (`ram_per_16gb`: DDR4 30 €, DDR5 130 € pro 16 GB, Log zählt nicht);
   unbekannte Teile 0 €, defekte 0 €, Netzteil und Gehäuse IMMER 0 € (11.12.). Feste Preise
-  `[profile.konvolut.fixed_prices]` gelten vor dem Log (GT 1030 = 10 €). CPU oder GPU vor 2016 = raus
+  `[profile.konvolut.fixed_prices]` gelten vor dem Log (GT 1030 10, SSD 1 TB 60, Ryzen 5 2600 15,
+  RX 580 50 €). Die KI-Teileliste zählt pro Teileart vor dem Text (keine Doppelten); RAM ein Eintrag
+  mit Gesamtmenge; SSD-Größe nur, wenn das nächste Speicherwort SSD/NVMe/M.2 ist (nicht HDD). CPU oder GPU vor 2016 = raus
   (Katalog: Intel 6. Gen = 2015; sonst KI-Feld `erscheinungsjahr`).
   Treffer, wenn Teilewert ≥ Preis + 40 €. willhaben-Limit für die Verhandlung = Teilewert − 40 €.
 - Pakete zählen nicht mehr als Einzelteil-Preis (`market.BUNDLE_TITLE`, Titel mit ≥ 2 Teilen → ok = 0).

@@ -651,6 +651,10 @@ exclude_desc = ["ich suche", "nur tausch"]
 [profile.konvolut.fixed_prices]
 # Feste Preise des Besitzers: gelten IMMER, auch wenn das Log genug Angebote hat (11.12.2026)
 "GT 1030" = 10
+"SSD SATA 1000 GB" = 60
+"SSD NVMe 1000 GB" = 60
+"Ryzen 5 2600" = 15
+"RX 580" = 50
 
 [profile.konvolut.ram_per_16gb]
 # RAM in Konvoluten immer nur nach Gesamtmenge (Besitzer 11.12.2026): z.B. 2x 8 GB DDR4 = 30 €, 32 GB = 60 €

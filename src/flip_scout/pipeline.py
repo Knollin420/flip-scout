@@ -1269,6 +1269,7 @@ class Pipeline:
             "url": item.url,
             "photo_urls": item.photo_urls[:12],
             "description": item.description,
+            "description_source": item.description_source,
             "location": item.location,
             "seller_name": item.seller_name,
             "private": item.private,
