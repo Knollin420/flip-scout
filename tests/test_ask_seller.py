@@ -158,6 +158,12 @@ def test_inbox_reading_finds_only_new_seller_messages():
             {"text": "Ja, i5-1135G7", "is_mine": False, "created_at": "2026-12-08T10:00:00Z"},
             {"text": "Welcher Prozessor?", "is_mine": True, "created_at": "2026-12-08T09:00:00Z"},
             {"text": "alte Nachricht", "is_mine": False, "created_at": "2026-12-01T09:00:00Z"},
+            {  # willhaben's PayLivery card is not the seller's answer
+                "text": "willhaben PayLivery - Online bezahlen",
+                "type": "system_message",
+                "is_mine": False,
+                "created_at": "2026-12-08T09:30:00Z",
+            },
         ]
     }
 
@@ -242,6 +248,8 @@ def test_declined_or_counter_above_limit_is_not_reported(env, store, cfg):
     pipe.check_seller_answers()
     assert notifier.hits == [] and pipe.messenger.sent[-1] == (1, "Ah okay, kein Interesse")
     assert store.get("wh_deal:1") is None
+    # the AI chat check sees the no that is about to be sent (owner 11.12.2026)
+    assert "Käufer (Programm, wird jetzt gesendet): Ah okay, kein Interesse" in ai.chats[-1]
 
 
 def test_sold_is_dropped_quietly(env, store, cfg):
@@ -553,3 +561,16 @@ def test_same_text_never_twice_to_the_same_listing(env, store, cfg):
     pipe, notifier, ai = deal_env(env, store, cfg, price=80)
     assert pipe._wh_send(1, "u", "Hallo Anna,\nnoch verfügbar?\nvg") is True
     assert len(pipe.messenger.sent) == 1  # was already sent by the deal: not again
+
+
+def test_deal_is_dropped_when_the_ad_is_gone(env, store, cfg):
+    # owner 11.12.2026: ad deleted or sold without an answer -> do not wait 48 h
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    assert store.get("wh_deal:1")
+    pipe.check_seller_answers()
+    assert store.get("wh_deal:1")  # still active: keep waiting
+    pipe.messenger.status[1] = "deleted"
+    pipe.check_seller_answers()
+    assert store.get("wh_deal:1") is None and pipe.messenger.deleted == ["1"]
+    assert len(pipe.messenger.sent) == 1 and notifier.hits == []  # no message, no report
+    assert ai.chats == []  # only the bot's own message: deleted without asking the AI

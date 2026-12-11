@@ -192,7 +192,10 @@ class WillhabenMessenger:
         found = [
             m
             for m in self.messages(conv["conversation_id"])
-            if not m.get("is_mine") and (m.get("created_at") or "") > since and m.get("text")
+            if not m.get("is_mine")
+            and m.get("type") != "system_message"  # willhaben's own cards (PayLivery …)
+            and (m.get("created_at") or "") > since
+            and m.get("text")
         ]
         return [m["text"].strip() for m in sorted(found, key=lambda m: m.get("created_at", ""))]
 

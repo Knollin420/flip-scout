@@ -361,16 +361,23 @@ def market_answer(store: Store, query: str, days: float = 28) -> str:
     """/markt <Produkt> [Preis]: price bands of the matching products (willhaben Wien,
     private) and, with a price, whether it is günstig / Standard / teuer."""
     words = query.split()
+    stats = price_stats(store, days)
+    vinted = price_stats(store, days, source="vinted", private_only=False)
+
+    def find(needle: str) -> list[str]:
+        keys = [*stats, *(k for k in vinted if k not in stats)]
+        return [k for k in keys if needle in k.lower().replace("-", " ")]
+
     price = None
-    if words and words[-1].replace(",", ".").replace("€", "").replace(".", "", 1).isdigit():
-        price = float(words.pop().replace(",", ".").replace("€", ""))
+    last = words[-1].replace(",", ".").replace("€", "") if words else ""
+    # a trailing number is a price, unless it belongs to the name ("rtx 4060")
+    if last.replace(".", "", 1).isdigit() and not find(" ".join(words).lower().replace("-", " ")):
+        price = float(last)
+        words.pop()
     needle = " ".join(words).lower().replace("-", " ")
     if not needle:
         return "So geht's: /markt rtx 3070  oder  /markt rtx 3070 240"
-    stats = price_stats(store, days)
-    vinted = price_stats(store, days, source="vinted", private_only=False)
-    matches = [k for k in stats if needle in k.lower().replace("-", " ")]
-    matches += [k for k in vinted if needle in k.lower().replace("-", " ") and k not in matches]
+    matches = find(needle)
     if not matches:
         return f"Zu „{' '.join(words)}“ gibt es in den letzten {days:g} Tagen noch keine Preise."
     lines = [f"📈 Preise der letzten {days:g} Tage"]

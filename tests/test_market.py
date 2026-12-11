@@ -349,6 +349,9 @@ def test_verdict_bands_and_market_answer():
     assert verdict(st, 275) == "teuer" and verdict({"count": 3}, 100) == ""
     text = market_answer(store, "rtx 3070 215")
     assert "willhaben Wien: 10 Angebote" in text and "🟢 günstig" in text
+    text = market_answer(store, "rtx 3070")  # model number, not a price
+    assert "RTX 3070" in text and "günstig" not in text.split("\n", 1)[1].split("·")[-1]
+    assert "€ →" not in text
 
 
 def test_old_market_log_is_migrated(tmp_path):

@@ -339,6 +339,14 @@ CHAT_SYSTEM = (
     "Freitag', 'nächste Woche'), vereinbarter oder vorgeschlagener Abhol-/Besichtigungstermin, "
     "Zahlung/Anzahlung/Versand besprochen, Adresse oder Telefonnummer ausgetauscht, der "
     "Käufer verhandelt selbst noch, oder es ist nicht sicher zu sagen. Im Zweifel 'offen'.\n"
+    "Wichtig: Was in den Nachrichten 'Käufer (Programm)' steht (Preisvorschlag, 'könnte heute "
+    "oder morgen abholen'), ist nur die Standard-Anfrage und zählt NICHT als vereinbarter "
+    "Termin oder laufende Verhandlung. Steht am Ende 'Käufer (Programm, wird jetzt "
+    "gesendet)', ist das die Absage, die gleich verschickt wird: danach ist nichts mehr offen, "
+    "außer der Verkäufer hat vorher etwas Konkretes zugesagt.\n"
+    "Hat der Verkäufer gar nicht geantwortet und der Käufer nicht selbst geschrieben, ist "
+    "nichts ausgemacht: 'loeschen'. 'Anzeige: gelöscht/verkauft' ohne Zusage an den Käufer "
+    "heißt: an jemand anderen verkauft oder zurückgezogen, also 'loeschen'.\n"
     "- grund: ein kurzer Satz, warum."
 )
 

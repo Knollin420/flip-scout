@@ -1320,7 +1320,14 @@ class Pipeline:
                 log.warning("Antwort zu %s nicht lesbar: %s", ad_id, exc)
                 continue
             if not answers or len(answers) <= data.get("seen", 0):
-                if self.now() - data["asked_ts"] > wait:
+                conv = self.messenger.conversation_for(ad_id, conversations) or {}
+                status = (conv.get("ad_info") or {}).get("status", "active")
+                if status in ("deleted", "sold"):  # ad gone: no need to wait (11.12.2026)
+                    self.store.delete(key)
+                    log.info("Anzeige %s nicht mehr verfügbar (%s) – vergessen", ad_id, status)
+                    why = "Anzeige nicht mehr verfügbar"
+                    self._close_chat(ad_id, data["item"]["url"], say_no=False, why=why)
+                elif self.now() - data["asked_ts"] > wait:
                     self.store.delete(key)
                     log.info("Keine (klare) Antwort zu %s – vergessen", ad_id)
                     self._close_chat(ad_id, data["item"]["url"], say_no=False, why="keine Antwort")
@@ -1404,7 +1411,8 @@ class Pipeline:
             if say_no and status == "active" and s.willhaben_no_interest:
                 self._wh_send(ad_id, url, s.willhaben_no_interest)
             return ""
-        verdict, reason, owner_wrote = self._chat_status(conv, why)
+        pending = s.willhaben_no_interest if say_no and status == "active" else ""
+        verdict, reason, owner_wrote = self._chat_status(conv, why, pending)
         if verdict != "loeschen":
             log.info("Chat zu %s bleibt (%s): %s – %s", ad_id, why, verdict, reason)
             label = "gekauft" if verdict == "gekauft" else "behalten"
@@ -1422,31 +1430,43 @@ class Pipeline:
             self._chat_result(ad_id, "gelöscht", f"{why}; Anzeige {status}; {reason}")
         return "loeschen" if deleted else "offen"
 
-    def _chat_status(self, conv: dict, why: str = "") -> tuple[str, str, bool]:
+    def _chat_status(self, conv: dict, why: str = "", pending: str = "") -> tuple[str, str, bool]:
         """(loeschen|gekauft|offen, reason, owner wrote himself). The AI reads the whole chat,
-        the owner's own messages included ('doch kein Interesse' ends it). Any doubt or
-        error: 'offen' (kept)."""
+        the owner's own messages included ('doch kein Interesse' ends it). `pending` = the
+        bot's no that will be sent if the owner has not written himself (shown to the AI as
+        the last message). Any doubt or error: 'offen' (kept)."""
         ad_id = (conv.get("ad_info") or {}).get("id")
+        ad_state = {"active": "online", "deleted": "gelöscht", "sold": "verkauft"}.get(
+            (conv.get("ad_info") or {}).get("status", "active"), "unbekannt"
+        )
         try:
             messages = self.messenger.messages(conv["conversation_id"], limit=30)
         except Exception as exc:
             return "offen", f"Chat nicht lesbar ({exc})", False
         bot_texts = set(json.loads(self.store.get(f"wh_sent:{ad_id}") or "[]"))
-        lines, owner_wrote = [], False
+        lines, owner_wrote, seller_wrote = [], False, False
         for m in sorted(messages, key=lambda m: m.get("created_at") or ""):
             text = " ".join((m.get("text") or "").split())
+            if m.get("type") == "system_message" or not text:
+                continue  # willhaben's own cards (PayLivery …), not a person
             if m.get("is_mine") and text in bot_texts:
                 who = "Käufer (Programm)"
             elif m.get("is_mine"):
                 who, owner_wrote = "Käufer (selbst)", True
             else:
-                who = "Verkäufer"
+                who, seller_wrote = "Verkäufer", True
             lines.append(f"{who}: {text}")
+        if lines and not (owner_wrote or seller_wrote):
+            # only the bot's own messages: nothing can have been agreed (owner 11.12.2026)
+            return "loeschen", "nur automatische Nachricht(en), keine Antwort", False
+        if pending and not owner_wrote:
+            lines.append(f"Käufer (Programm, wird jetzt gesendet): {' '.join(pending.split())}")
         if self.ai is None or not self.ai_budget_left():
             return "offen", "keine KI-Prüfung möglich", owner_wrote
         try:
             resp = self.ai.check_chat(
-                f"Anlass: {why or 'aufräumen'}\n\nChat:\n" + ("\n".join(lines) or "(leer)")
+                f"Anlass: {why or 'aufräumen'}\nAnzeige: {ad_state}\n\nChat:\n"
+                + ("\n".join(lines) or "(leer)")
             )
         except (AIRetryLater, AIUnavailable) as exc:
             self._credit_alert(exc)

@@ -205,7 +205,10 @@ Code, Commits und README auf Englisch.
   (`AIChecker.parse_reply`), `rules.deal_outcome` entscheidet: angenommen / Gegenangebot ≤ Limit /
   verfügbar → Telegram mit „🤝 …“; Ablehnung oder Gegenangebot > Limit → `willhaben_no_interest`;
   verkauft → still; jede andere Antwort ohne Nein (z.B. Reservierung, Abholtermin) = Preis okay → melden
-  (Besitzer 10.12.2026; „🤝 Kein Nein zu deinem Vorschlag …“). Offen in `kv` `wh_deal:<ad_id>`.
+  (Besitzer 10.12.2026; „🤝 Kein Nein zu deinem Vorschlag …“).
+  Anzeige gelöscht/verkauft ohne Antwort → sofort vergessen + Chat aufräumen (11.12.). Die KI-Chatprüfung
+  sieht die geplante Absage als letzte Nachricht („Käufer (Programm, wird jetzt gesendet)“); der
+  Standard-Text des Bots (Preisvorschlag, „heute oder morgen abholen“) zählt nicht als Termin. Offen in `kv` `wh_deal:<ad_id>`.
   Kann der Bot nicht schreiben (Nachrichten aus, Tageslimit, Login) → sofort melden mit
   „✉️ Nicht verhandelt: Grund“. Vinted/Kleinanzeigen melden weiter sofort.
 - 30-%-Regel (Besitzer 09.12.2026): Profile mit `price_history` (GPU, Ryzen, iPhone, Pixel,
