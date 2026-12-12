@@ -133,6 +133,7 @@ ai_check = "Ein echtes Apple iPhone als komplettes Gerät. Zustand egal, auch de
 ok_defects = []
 no_go = []
 check_icloud = true
+check_simlock = true          # SIM-/Netzsperre (z.B. A1) schließt aus (Besitzer 12.12.2026)
 min_seller_feedback = 1       # nur Verkäufer mit mindestens 1 Bewertung (egal welcher Preis)
 interval_minutes = 1          # iPhone öfter als der Rest (seit 18.11.2026), Untergrenze 1
 # Kostenlose Vorprüfung: Steht genau ein Modell im Titel, prüft der Bot Preisliste und
@@ -187,6 +188,7 @@ keine Attrappe, keine Suchanzeige. Pixel 9a und 10a sind eigene, günstigere Mod
 ok_defects = []
 no_go = ["an ein fremdes Google-Konto gebunden (FRP-/Kontosperre) oder per Fernsperre gesperrt"]
 check_icloud = false
+check_simlock = true          # SIM-/Netzsperre (z.B. A1) schließt aus (Besitzer 12.12.2026)
 # Kostenlose Vorprüfung im Titel (wie beim iPhone); diese Modelle werden nie gemeldet:
 title_models = true
 title_skip_models = ["Pixel 3", "Pixel 4", "Pixel 5", "Pixel 6", "Pixel 7", "Pixel 8",
@@ -220,6 +222,7 @@ Kein Zubehör, keine Hülle, kein Karton allein, keine Suchanzeige."""
 ok_defects = []
 no_go = ["an ein fremdes Google-Konto gebunden (FRP-/Kontosperre) oder per Fernsperre gesperrt"]
 check_icloud = false
+check_simlock = true          # SIM-/Netzsperre (z.B. A1) schließt aus (Besitzer 12.12.2026)
 title_models = true
 title_skip_models = ["Phone 1", "Phone 2", "Phone 2a", "Phone 3a", "CMF Phone"]
 

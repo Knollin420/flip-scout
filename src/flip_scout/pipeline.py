@@ -44,6 +44,7 @@ from .rules import (
     ram_from_text,
     ram_kind,
     seller_problem,
+    simlock_problem,
     size_problem,
     title_cpu_problem,
     title_problem,
@@ -384,6 +385,8 @@ class Pipeline:
         )
         if problem:
             return self._skip(search, item, problem)
+        if profile.check_simlock and (lock := simlock_problem(item.title)):
+            return self._skip(search, item, lock)
         if profile.bundle:
             if item.source != "willhaben":
                 return self._skip(search, item, "Konvolut-Suche nur auf willhaben")
@@ -408,6 +411,8 @@ class Pipeline:
             return self._skip(search, item, problem)
 
         full_text = f"{item.title}\n{item.description}"
+        if profile.check_simlock and (lock := simlock_problem(item.description)):
+            return self._skip(search, item, lock)
         if profile.bundle:
             return self._process_bundle(search, profile, item, full_text)
         if profile.cpu_check == "ddr5":

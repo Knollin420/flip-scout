@@ -85,6 +85,7 @@ def build_schema(profile: Profile, slim: bool = False) -> dict:
         "no_go": {"type": "boolean"},
         "no_go_grund": {"type": "string"},
         "icloud": {"type": "string", "enum": ["frei", "gesperrt", "unklar", "egal"]},
+        "simlock": {"type": "string", "enum": ["frei", "gesperrt", "unklar", "egal"]},
         "positiv": text_list,
         "offen": text_list,
     }
@@ -166,6 +167,19 @@ def build_system(profile: Profile) -> str:
         ]
     else:
         parts += ["", "icloud: immer 'egal'."]
+    if profile.check_simlock:
+        parts += [
+            "",
+            "simlock (Netz-/SIM-Sperre: das Gerät geht nur mit SIM-Karten eines Anbieters):",
+            "- 'gesperrt': Text oder Foto zeigt eine Sperre (z.B. 'A1-Sperre', 'nur A1', "
+            "'Simlock Magenta', 'Netzsperre', Einstellungen 'Netzbetreibersperre: SIM-"
+            "Einschränkungen', Fehlermeldung 'SIM nicht unterstützt').",
+            "- 'frei': ausdrücklich frei (z.B. 'ohne Simlock', 'frei für alle Netze', "
+            "Einstellungen 'Keine SIM-Einschränkungen').",
+            "- sonst 'unklar'.",
+        ]
+    else:
+        parts += ["", "simlock: immer 'egal'."]
     if profile.cpu_check:
         parts += [
             "",
@@ -301,9 +315,16 @@ REPLY_SCHEMA = {
         "verfuegbar": {"type": "string", "enum": ["ja", "nein", "unklar"]},
         "preis_akzeptiert": {"type": "string", "enum": ["ja", "nein", "unklar"]},
         "gegenangebot_eur": {"type": "number"},
+        "simlock": {"type": "string", "enum": ["ja", "nein", "unklar"]},
         "zusammenfassung": {"type": "string"},
     },
-    "required": ["verfuegbar", "preis_akzeptiert", "gegenangebot_eur", "zusammenfassung"],
+    "required": [
+        "verfuegbar",
+        "preis_akzeptiert",
+        "gegenangebot_eur",
+        "simlock",
+        "zusammenfassung",
+    ],
     "additionalProperties": False,
 }
 
@@ -318,6 +339,9 @@ REPLY_SYSTEM = (
     "vorgeschlagen wurde oder er nicht darauf eingeht.\n"
     "- gegenangebot_eur: der Preis in Euro, den er stattdessen verlangt ('für 90 würde ich es "
     "machen', 'nicht unter 100' = 100); 0, wenn keiner genannt wird.\n"
+    "- simlock: 'ja', wenn der Verkäufer sagt, dass das Gerät an einen Netzbetreiber "
+    "gebunden ist (SIM-Lock, Netzsperre, 'nur mit A1'); 'nein', wenn er sagt, es ist frei; "
+    "sonst 'unklar'.\n"
     "- zusammenfassung: die Antwort in einem kurzen Satz.\n"
     "Nichts erfinden."
 )

@@ -329,6 +329,8 @@ def decide(
         return Decision(False, f"Defekte nicht okay: {', '.join(ai['defekte'])}")
 
     warnings: list[str] = []
+    if profile.check_simlock and ai.get("simlock") == "gesperrt":
+        return Decision(False, "SIM-Lock / Netzsperre")
     if profile.check_icloud:
         icloud = ai.get("icloud", "unklar")
         if icloud == "gesperrt":
@@ -374,6 +376,32 @@ def decide(
     return Decision(True, "passt" if passt == "ja" else "unklar", warnings)
 
 
+_SIMLOCK = re.compile(
+    r"sim[- ]?lock|net(?:z|work)?[- ]?lock|net(?:z|work)[- ]?sperre|sim[- ]?sperre"
+    r"|(?:netz)?betreiber[- ]?sperre|provider[- ]?sperre"
+    r"|\b(?:a1|magenta|t-mobile|drei|hot|spusu|yesss|bob|telering)[- ]?(?:sim[- ]?)?"
+    r"(?:lock|sperre|gesperrt)"
+    r"|gesperrt\s+(?:auf|für)\s+(?:a1|magenta|t-mobile|drei)"
+    r"|\bnur\s+(?:mit\s+|für\s+)?(?:a1|magenta|t-mobile|drei)\b",
+    re.I,
+)
+_SIMLOCK_NOT_BEFORE = re.compile(r"\b(?:kein|keine|keinen|ohne|nicht|no)\b[^.\n]{0,20}$", re.I)
+_SIMLOCK_NOT_AFTER = re.compile(
+    r"^[\s:-]*(?:frei|free|entfernt|aufgehoben|gelöst|geloest|entsperrt|offen|nein)", re.I
+)
+
+
+def simlock_problem(text: str) -> str | None:
+    """Free check (owner 12.12.2026): the listing names a SIM / network lock ('A1-Sperre',
+    'Simlock Magenta'). Negated mentions ('ohne Simlock', 'simlockfrei') do not count."""
+    for m in _SIMLOCK.finditer(text or ""):
+        before, after = text[max(0, m.start() - 25) : m.start()], text[m.end() : m.end() + 20]
+        if _SIMLOCK_NOT_BEFORE.search(before) or _SIMLOCK_NOT_AFTER.search(after):
+            continue
+        return f"SIM-Lock laut Text: {m.group(0)!r}"
+    return None
+
+
 def deal_outcome(
     kind: str, reply: dict, asking: float, proposal: float | None, limit: float | None
 ) -> tuple[str, float | None]:
@@ -383,6 +411,8 @@ def deal_outcome(
     Returns ('melden', price) -> Telegram; ('absagen', None) -> polite no;
     ('vorbei', None) -> sold/gone, nothing to say. Any other answer (no clear no) counts
     as yes; 'warten' is no longer returned."""
+    if reply.get("simlock") == "ja":
+        return "absagen", None  # the seller says it is network locked (owner 12.12.2026)
     available = reply.get("verfuegbar", "unklar")
     accepted = reply.get("preis_akzeptiert", "unklar")
     counter = float(reply.get("gegenangebot_eur") or 0)

@@ -161,6 +161,8 @@ class Profile:
     ok_defects: list[str] = field(default_factory=list)
     no_go: list[str] = field(default_factory=list)
     check_icloud: bool = False
+    # Phones (owner 12.12.2026): a SIM lock / network lock ("A1-Sperre") rules out
+    check_simlock: bool = False
     max_prices: dict[str, float] = field(default_factory=dict)
     # Free model check in the title (before page load and AI): price keys are looked up
     # by name, title_skip_models are models that are never reported.

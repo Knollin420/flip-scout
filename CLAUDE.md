@@ -281,6 +281,13 @@ Code, Commits und README auf Englisch.
 - In ca. 2 Wochen (Desktop-PC-Suche mit Bauchgefühl-Preisen + Gewichten) alle Preise neu besprechen;
   wo unsicher: günstigste 5 % laut Log, ggf. etwas abziehen.
 
+## SIM-Lock (seit 12.12.2026)
+
+- Handys (`check_simlock`: iPhone, Pixel, Nothing): SIM-/Netzsperre (z.B. „A1-Sperre“, „nur A1“) = raus.
+  Kostenlos im Titel/Text (`rules.simlock_problem`, Verneinungen wie „ohne Simlock“/„simlockfrei“ zählen
+  nicht), sonst KI-Feld `simlock` (Text + Fotos, z.B. Einstellungen „Netzbetreibersperre“), und in der
+  Verkäufer-Antwort (`parse_reply` Feld `simlock` = ja → Absage).
+
 ## Pausierte Vinted-Suchen (Besitzer-Entscheidung 04.12.2026)
 
 - Auf Vinted pausiert: iPhone, Google Pixel, Nothing Phone (3), MacBook ab 2020, Nintendo
