@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 
 from .vinted import VintedError
 
@@ -104,15 +105,126 @@ def message_payload(ad_id: int, text: str, email: str, first_name: str) -> dict:
     }
 
 
+def parse_cookie(cookie: str) -> dict[str, str]:
+    """'a=1; b=2' -> {'a': '1', 'b': '2'}; a name pasted twice: the later one counts."""
+    jar: dict[str, str] = {}
+    for part in (cookie or "").split(";"):
+        key, sep, value = part.strip().partition("=")
+        if key and sep:
+            jar.pop(key, None)
+            jar[key] = value
+    return jar
+
+
+def _set_cookie_lines(resp) -> list[str]:
+    headers = getattr(resp, "headers", None)
+    if headers is None:
+        return []
+    get_list = getattr(headers, "get_list", None) or getattr(headers, "getlist", None)
+    if get_list is not None:
+        return [h for h in get_list("set-cookie") if h]
+    one = headers.get("set-cookie") if hasattr(headers, "get") else None
+    return [one] if one else []
+
+
+def _expired(attrs: str) -> bool:
+    a = attrs.lower()
+    if re.search(r"max-age\s*=\s*(0|-\d+)\b", a):
+        return True
+    m = re.search(r"expires\s*=\s*([^;]+)", a)
+    if m:
+        from email.utils import parsedate_to_datetime
+
+        try:
+            return parsedate_to_datetime(m.group(1).strip()).timestamp() < time.time()
+        except (TypeError, ValueError):
+            return False
+    return False
+
+
 class WillhabenMessenger:
-    def __init__(self, cookie: str, session=None, timeout: float = 25.0):
+    """The owner's willhaben login (cookie). Like a browser, it keeps the cookies willhaben
+    sends back (Set-Cookie: a renewed session) and stores them in `store` (owner 15.12.2026),
+    so the login lives as long as in the browser. No extra requests, never a login."""
+
+    def __init__(self, cookie: str, session=None, timeout: float = 25.0, store=None):
         if session is None:
             from curl_cffi import requests
 
             session = requests.Session(impersonate="chrome")
         self.session = session
-        self.cookie = cookie
         self.timeout = timeout
+        self.store = store  # Path of the renewed cookie (data/), or None
+        self.jar = parse_cookie(cookie)
+        if store is not None:
+            self._load(cookie)
+
+    @property
+    def cookie(self) -> str:
+        return "; ".join(f"{k}={v}" for k, v in self.jar.items())
+
+    @staticmethod
+    def _fingerprint(cookie: str) -> str:
+        import hashlib
+
+        return hashlib.sha256((cookie or "").encode()).hexdigest()
+
+    def _load(self, env_cookie: str) -> None:
+        """The renewed cookie, unless the owner put a new one into .env since then."""
+        try:
+            saved = json.loads(self.store.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if saved.get("env") == self._fingerprint(env_cookie) and saved.get("cookie"):
+            self.jar = parse_cookie(saved["cookie"])
+
+    def _save(self, env_cookie: str | None = None) -> None:
+        if self.store is None:
+            return
+        try:
+            old = json.loads(self.store.read_text(encoding="utf-8")) if self.store.exists() else {}
+        except (OSError, ValueError):
+            old = {}
+        data = {
+            "env": self._fingerprint(env_cookie) if env_cookie is not None else old.get("env"),
+            "cookie": self.cookie,
+            "updated": time.time(),
+        }
+        tmp = self.store.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        tmp.chmod(0o600)
+        tmp.replace(self.store)
+
+    def remember(self, env_cookie: str) -> None:
+        """Links the stored cookie to the .env cookie it grew from: on the first start and
+        whenever the owner has put a new cookie into .env (then that one counts)."""
+        if self.store is None:
+            return
+        try:
+            saved = json.loads(self.store.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            saved = {}
+        if saved.get("env") != self._fingerprint(env_cookie):
+            self._save(env_cookie)
+
+    def _absorb(self, resp) -> None:
+        """Takes over the cookies willhaben sets in a response (like a browser)."""
+        changed = False
+        for line in _set_cookie_lines(resp):
+            pair, _, attrs = line.partition(";")
+            name, sep, value = pair.strip().partition("=")
+            if not name or not sep:
+                continue
+            if _expired(attrs) or value in ("", "deleted"):
+                changed |= self.jar.pop(name, None) is not None
+            elif self.jar.get(name) != value:
+                self.jar[name] = value
+                changed = True
+        jar = getattr(self.session, "cookies", None)
+        if jar is not None and hasattr(jar, "clear"):
+            jar.clear()  # only our own jar is sent (no doubled names)
+        if changed:
+            self._save()
 
     def _headers(self, referer: str) -> dict:
         return {
@@ -127,6 +239,7 @@ class WillhabenMessenger:
 
     def account(self, ad_url: str) -> tuple[str, str]:
         resp = self.session.get(ad_url, headers={"Cookie": self.cookie}, timeout=self.timeout)
+        self._absorb(resp)
         email, first = account_from_page(resp.text)
         if not email:
             raise WillhabenLoginExpired("willhaben-Login abgelaufen oder Cookie ungültig")
@@ -139,6 +252,7 @@ class WillhabenMessenger:
         headers = {**self._headers(BASE + "/iad/myprofile/chat")}
         headers.pop("Content-Type", None)
         resp = self.session.get(url, headers=headers, timeout=self.timeout)
+        self._absorb(resp)
         if resp.status_code in (401, 403):
             raise WillhabenLoginExpired(f"HTTP {resp.status_code}")
         if resp.status_code != 200:
@@ -168,6 +282,7 @@ class WillhabenMessenger:
             headers=headers,
             timeout=self.timeout,
         )
+        self._absorb(resp)
         if resp.status_code in (401, 403):
             raise WillhabenLoginExpired(f"HTTP {resp.status_code}")
         if not 200 <= resp.status_code < 300:
@@ -208,6 +323,7 @@ class WillhabenMessenger:
             resp = self.session.post(
                 BASE + path, data=body, headers=self._headers(ad_url), timeout=self.timeout
             )
+            self._absorb(resp)
             if 200 <= resp.status_code < 300:
                 return path
             last = f"HTTP {resp.status_code}: {resp.text[:200]}"

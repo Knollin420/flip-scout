@@ -95,7 +95,10 @@ def build(args: argparse.Namespace):
         s = cfg.settings
         willhaben = WillhabenClient(s.willhaben_area_id, s.willhaben_rows, s.willhaben_private_only)
         if s.willhaben_auto_message and cfg.secrets.willhaben_cookie:
-            messenger = WillhabenMessenger(cfg.secrets.willhaben_cookie)
+            messenger = WillhabenMessenger(
+                cfg.secrets.willhaben_cookie, store=cfg.data_dir / "willhaben_session.json"
+            )
+            messenger.remember(cfg.secrets.willhaben_cookie)
         elif s.willhaben_auto_message:
             log.warning("Kein WILLHABEN_COOKIE – keine automatischen willhaben-Nachrichten.")
     kleinanzeigen = None

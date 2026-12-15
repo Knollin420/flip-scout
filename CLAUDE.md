@@ -267,7 +267,9 @@ Code, Commits und README auf Englisch.
   werden alle 24 h erneut geprüft (höchstens 30 Tage).
 - Ergebnis pro Anzeige in `listings.chat` („gelöscht“/„behalten“/„gekauft“), `chat_reason`, `chat_ts` –
   für die spätere Auswertung, was der Besitzer tatsächlich kauft.
-- Cookie NICHT wachhalten (Besitzer 08.12.). Beim Erneuern auf doppeltes Einfügen achten
+- Cookie NICHT wachhalten (Besitzer 08.12.): keine Extra-Anfragen. Aber (15.12.) der Bot übernimmt wie ein
+  Browser die Set-Cookie-Antworten von willhaben und speichert die erneuerte Sitzung in
+  `data/willhaben_session.json` (600). Trägt der Besitzer ein neues Cookie in `.env` ein, gilt das neue. Beim Erneuern auf doppeltes Einfügen achten
   (zwei `BBX_JSESSIONID`: die spätere gilt).
 
 ## Hardware-Suchen (Besitzer 08.12.2026, Vinted + willhaben, „ganz normale Suchen“)

@@ -815,17 +815,27 @@ class Pipeline:
                 ai_data[key] = value
 
     def _credit_alert(self, exc: Exception) -> None:
-        """Anthropic credit used up: tell the owner once a day (the bot is blind meanwhile)."""
-        if "credit balance" not in str(exc).lower():
+        """Anthropic credit used up or API key rejected: tell the owner once a day (the bot
+        is blind meanwhile)."""
+        text = str(exc).lower()
+        if "credit balance" in text:
+            msg = (
+                "💳 Anthropic-Guthaben aufgebraucht – die KI-Prüfung ist aus, es kommen keine "
+                "Treffer mehr.\nBitte auf console.anthropic.com → Billing aufladen."
+            )
+        elif "x-api-key" in text or "authentication_error" in text or "http 401" in text:
+            msg = (
+                "🔑 Anthropic-API-Schlüssel ungültig – die KI-Prüfung ist aus, es kommen keine "
+                "Treffer mehr.\nBitte auf console.anthropic.com → API Keys einen neuen Schlüssel "
+                "erstellen und in .env (ANTHROPIC_API_KEY) eintragen."
+            )
+        else:
             return
         if self.store.get("credit_alert_day") == self.today:
             return
         self.store.set("credit_alert_day", self.today)
-        log.warning("Anthropic-Guthaben aufgebraucht")
-        self.notifier.send_text(
-            "💳 Anthropic-Guthaben aufgebraucht – die KI-Prüfung ist aus, es kommen keine "
-            "Treffer mehr.\nBitte auf console.anthropic.com → Billing aufladen."
-        )
+        log.warning("KI nicht nutzbar: %s", msg.splitlines()[0])
+        self.notifier.send_text(msg)
 
     def _briefing(self, profile: Profile, item: Item, warnings: list[str]) -> dict | None:
         if not self.ai_budget_left():

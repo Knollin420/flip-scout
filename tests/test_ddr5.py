@@ -225,6 +225,22 @@ def test_credit_alert_once_a_day(env, store, cfg):
     assert sum("Guthaben aufgebraucht" in t for t in notifier.texts) == 1
 
 
+def test_invalid_api_key_alert_once_a_day(env, store, cfg):
+    from flip_scout.ai import AIUnavailable
+
+    ai = FakeAI(ai_answer())
+    ai.raise_exc = AIUnavailable(
+        "HTTP 401: Error code: 401 - {'type': 'error', 'error': {'type': "
+        "'authentication_error', 'message': 'invalid x-api-key'}}"
+    )
+    pipe, vinted, _, notifier = env(ai)
+    store.add_search("iPhone", "iphone", [""])
+    pipe.run_once()
+    vinted.results[""] = [make_item(1, price=50), make_item(2, price=50)]
+    pipe.run_once()
+    assert sum("API-Schlüssel ungültig" in t for t in notifier.texts) == 1
+
+
 def test_ram_removed_is_fine_if_the_laptop_takes_ddr5(env, store, cfg):
     research = {"gefunden": True, "cpus": ["Intel Core i5-1335U"], "ram_typen": ["DDR5"]}
     hits, ai, *_ = run(
