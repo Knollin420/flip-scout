@@ -1339,17 +1339,41 @@ class Pipeline:
             reply.get("zusammenfassung", ""),
         )
         self.store.listing_set(item.source, item.id, deal=outcome, deal_price=price)
-        if outcome == "warten":
+        if deal.get("after_no") and outcome == "melden":
+            # after our no only a clear yes counts (not "schade, trotzdem danke")
+            counter = float(reply.get("gegenangebot_eur") or 0)
+            limit = deal.get("limit")
+            if not (
+                reply.get("preis_akzeptiert") == "ja"
+                or (counter > 0 and limit is not None and counter <= limit)
+            ):
+                outcome = "warten"
+        if outcome == "warten" or (outcome == "absagen" and deal.get("after_no")):
             deal["seen"] = len(replies)
             self.store.set(key, json.dumps(deal, ensure_ascii=False))
             return False
         if outcome == "absagen":
-            self._close_chat(item.id, item.url, say_no=True, why="Verkäufer lehnt ab / über Limit")
-            return True
+            # owner 16.12.2026: say no, but keep listening – sellers often give in right after
+            # (RX 6900 XT: 450 € refused, then "okay, doch 400 €"). No answer within
+            # willhaben_answer_wait_hours: the chat is tidied away as before.
+            self._say_no(item)
+            deal.update(
+                after_no=True,
+                seen=0,
+                asked_ts=self.now(),
+                since=datetime.fromtimestamp(self.now(), UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            )
+            self.store.set(key, json.dumps(deal, ensure_ascii=False))
+            log.info(
+                "[%s] Absage an %s geschickt – Chat wird weiter beobachtet", search.name, item.id
+            )
+            return False
         if outcome == "vorbei":
             self._close_chat(item.id, item.url, say_no=False, why="nicht mehr verfügbar")
             return True
-        if (
+        if deal.get("after_no"):
+            result = f"🤝 Verkäufer lenkt nach deiner Absage ein: {price:g} €"
+        elif (
             deal["kind"] == "offer"
             and price == deal["proposal"]
             and reply.get("preis_akzeptiert") != "ja"
@@ -1377,6 +1401,28 @@ class Pipeline:
         )
         self._watch(item)
         return True
+
+    def _say_no(self, item: Item) -> None:
+        """The polite no (willhaben_no_interest), unless the owner wrote in the chat himself
+        or the ad is gone. The chat stays (it is still watched)."""
+        s = self.cfg.settings
+        if not (self.messenger and s.willhaben_no_interest):
+            return
+        conv = self.messenger.conversation_for(item.id, self._convs) or {}
+        if (conv.get("ad_info") or {}).get("status", "active") != "active":
+            return
+        if conv:
+            bot_texts = set(json.loads(self.store.get(f"wh_sent:{item.id}") or "[]"))
+            try:
+                messages = self.messenger.messages(conv["conversation_id"], limit=30)
+            except Exception:
+                messages = []
+            if any(
+                m.get("is_mine") and " ".join((m.get("text") or "").split()) not in bot_texts
+                for m in messages
+            ):
+                return  # the owner talks to the seller himself
+        self._wh_send(item.id, item.url, s.willhaben_no_interest)
 
     def _ai_reply(self, message: str, replies: list[str], asking: float):
         try:
@@ -1489,7 +1535,12 @@ class Pipeline:
                 elif self.now() - data["asked_ts"] > wait:
                     self.store.delete(key)
                     log.info("Keine (klare) Antwort zu %s – vergessen", ad_id)
-                    self._close_chat(ad_id, data["item"]["url"], say_no=False, why="keine Antwort")
+                    why = (
+                        "Verkäufer lehnt ab / über Limit, danach keine Einigung"
+                        if data.get("after_no")
+                        else "keine Antwort"
+                    )
+                    self._close_chat(ad_id, data["item"]["url"], say_no=False, why=why)
                 continue
             try:
                 if key.startswith("wh_deal:"):

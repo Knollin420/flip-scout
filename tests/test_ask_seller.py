@@ -241,17 +241,6 @@ def test_counter_offer_within_limit_is_reported(env, store, cfg):
     assert "🤝 Gegenangebot des Verkäufers: 100 € (dein Limit 100 €)" in notifier.hits[0]
 
 
-def test_declined_or_counter_above_limit_is_not_reported(env, store, cfg):
-    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
-    ai.answers = [reply(akzeptiert="nein", gegen=110)]
-    pipe.messenger.answers[1] = ["nicht unter 110"]
-    pipe.check_seller_answers()
-    assert notifier.hits == [] and pipe.messenger.sent[-1] == (1, "Ah okay, kein Interesse")
-    assert store.get("wh_deal:1") is None
-    # the AI chat check sees the no that is about to be sent (owner 11.12.2026)
-    assert "Käufer (Programm, wird jetzt gesendet): Ah okay, kein Interesse" in ai.chats[-1]
-
-
 def test_sold_is_dropped_quietly(env, store, cfg):
     pipe, notifier, ai = deal_env(env, store, cfg, price=80)
     ai.answers = [reply(verfuegbar="nein")]
@@ -378,15 +367,6 @@ def test_history_verdict():
 # --- tidy inbox (owner 10.12.2026) -------------------------------------------------
 
 
-def test_declined_deal_says_no_and_deletes_the_chat(env, store, cfg):
-    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
-    ai.answers = [reply(akzeptiert="nein")]
-    pipe.messenger.answers[1] = ["nein, Preis ist fix"]
-    pipe.check_seller_answers()
-    assert pipe.messenger.sent[-1] == (1, "Ah okay, kein Interesse")
-    assert pipe.messenger.deleted == ["1"] and notifier.hits == []
-
-
 def test_sold_deletes_the_chat_without_a_message(env, store, cfg):
     pipe, notifier, ai = deal_env(env, store, cfg, price=80)
     ai.answers = [reply(verfuegbar="nein")]
@@ -503,36 +483,6 @@ def test_chat_with_an_agreement_is_kept(env, store, cfg):
     assert row["chat"] == "behalten" and "Reservierung" in row["chat_reason"]
 
 
-def test_owner_messages_are_read_by_the_ai(env, store, cfg):
-    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
-    pipe.messenger.own_after[1] = True  # the owner wrote in this chat himself
-    ai.chat_answer = {"status": "offen", "grund": "Käufer verhandelt selbst"}
-    ai.answers = [reply(akzeptiert="nein")]
-    pipe.messenger.answers[1] = ["nein"]
-    pipe.check_seller_answers()
-    assert "Käufer (selbst): Hi" in ai.chats[0]
-    assert pipe.messenger.deleted == [] and len(pipe.messenger.sent) == 1  # kept, no "nein"
-
-
-def test_owner_said_no_himself_chat_is_deleted_without_a_bot_message(env, store, cfg):
-    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
-    pipe.messenger.own_after[1] = True  # e.g. "sorry, doch kein Interesse"
-    ai.chat_answer = {"status": "loeschen", "grund": "Käufer hat selbst abgesagt"}
-    ai.answers = [reply(akzeptiert="nein")]
-    pipe.messenger.answers[1] = ["nein"]
-    pipe.check_seller_answers()
-    assert pipe.messenger.deleted == ["1"] and len(pipe.messenger.sent) == 1
-
-
-def test_deleted_chats_are_recorded(env, store, cfg):
-    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
-    ai.answers = [reply(akzeptiert="nein")]
-    pipe.messenger.answers[1] = ["nein"]
-    pipe.check_seller_answers()
-    (row,) = store.listings()
-    assert row["chat"] == "gelöscht" and row["chat_reason"].startswith("Verkäufer lehnt ab")
-
-
 def test_ai_reads_fixed_price_no_proposal(env, store, cfg):
     s = cfg.settings
     s.willhaben_auto_message, s.willhaben_max_messages_per_day = True, 5
@@ -574,3 +524,77 @@ def test_deal_is_dropped_when_the_ad_is_gone(env, store, cfg):
     assert store.get("wh_deal:1") is None and pipe.messenger.deleted == ["1"]
     assert len(pipe.messenger.sent) == 1 and notifier.hits == []  # no message, no report
     assert ai.chats == []  # only the bot's own message: deleted without asking the AI
+
+
+# --- after our no the chat is still watched (owner 16.12.2026) --------------------
+
+
+def declined(env, store, cfg, **messenger):
+    pipe, notifier, ai = deal_env(env, store, cfg, price=115)
+    for k, v in messenger.items():
+        getattr(pipe.messenger, k)[1] = v
+    ai.answers = [reply(akzeptiert="nein", gegen=110)]
+    pipe.messenger.answers[1] = ["nicht unter 110"]
+    pipe.check_seller_answers()
+    return pipe, notifier, ai
+
+
+def time_passes(store, hours=49):
+    import json
+
+    deal = json.loads(store.get("wh_deal:1"))
+    deal["asked_ts"] -= hours * 3600
+    store.set("wh_deal:1", json.dumps(deal))
+
+
+def test_declined_or_counter_above_limit_says_no_and_keeps_watching(env, store, cfg):
+    pipe, notifier, ai = declined(env, store, cfg)
+    assert notifier.hits == [] and pipe.messenger.sent[-1] == (1, "Ah okay, kein Interesse")
+    assert '"after_no": true' in store.get("wh_deal:1") and pipe.messenger.deleted == []
+
+
+def test_seller_gives_in_after_our_no_is_reported(env, store, cfg):
+    pipe, notifier, ai = declined(env, store, cfg)
+    ai.answers = [reply(akzeptiert="ja")]
+    pipe.messenger.answers[1] = ["okay easy, doch 90"]
+    assert pipe.check_seller_answers() == 1
+    assert "Verkäufer lenkt nach deiner Absage ein: 90 €" in notifier.hits[0]
+    assert store.get("wh_deal:1") is None
+
+
+def test_friendly_goodbye_after_our_no_is_not_reported(env, store, cfg):
+    pipe, notifier, ai = declined(env, store, cfg)
+    ai.answers = [reply()]  # "schade, trotzdem danke": no clear yes
+    pipe.messenger.answers[1] = ["schade, trotzdem danke"]
+    pipe.check_seller_answers()
+    assert notifier.hits == [] and store.get("wh_deal:1")
+
+
+def test_chat_is_deleted_when_nothing_follows_the_no(env, store, cfg):
+    pipe, notifier, ai = declined(env, store, cfg)
+    pipe.messenger.answers[1] = []
+    time_passes(store)
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == ["1"] and notifier.hits == []
+    assert len([t for _, t in pipe.messenger.sent if "kein Interesse" in t]) == 1
+    (row,) = store.listings()
+    assert row["chat"] == "gelöscht" and row["chat_reason"].startswith("Verkäufer lehnt ab")
+
+
+def test_owner_wrote_himself_no_bot_no_and_ai_decides_later(env, store, cfg):
+    pipe, notifier, ai = declined(env, store, cfg, own_after=True)
+    assert len(pipe.messenger.sent) == 1  # only the first question, no bot "no"
+    ai.chat_answer = {"status": "offen", "grund": "Käufer verhandelt selbst"}
+    pipe.messenger.answers[1] = []
+    time_passes(store)
+    pipe.check_seller_answers()
+    assert "Käufer (selbst): Hi" in ai.chats[-1] and pipe.messenger.deleted == []
+
+
+def test_owner_said_no_himself_chat_is_deleted_later(env, store, cfg):
+    pipe, notifier, ai = declined(env, store, cfg, own_after=True)
+    ai.chat_answer = {"status": "loeschen", "grund": "Käufer hat selbst abgesagt"}
+    pipe.messenger.answers[1] = []
+    time_passes(store)
+    pipe.check_seller_answers()
+    assert pipe.messenger.deleted == ["1"] and len(pipe.messenger.sent) == 1

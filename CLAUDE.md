@@ -226,7 +226,10 @@ Code, Commits und README auf Englisch.
   verfügbar → Telegram mit „🤝 …“; Ablehnung oder Gegenangebot > Limit → `willhaben_no_interest`;
   verkauft → still; jede andere Antwort ohne Nein (z.B. Reservierung, Abholtermin) = Preis okay → melden
   (Besitzer 10.12.2026; „🤝 Kein Nein zu deinem Vorschlag …“).
-  Anzeige gelöscht/verkauft ohne Antwort → sofort vergessen + Chat aufräumen (11.12.). Die KI-Chatprüfung
+  Anzeige gelöscht/verkauft ohne Antwort → sofort vergessen + Chat aufräumen (11.12.).
+  Nach der Absage (Ablehnung/Gegenangebot über Limit) wird der Chat weiter beobachtet (16.12., RX 6900 XT:
+  Verkäufer lenkte nach dem Nein auf 400 € ein): klares Ja oder Gegenangebot ≤ Limit → Meldung „🤝 Verkäufer
+  lenkt nach deiner Absage ein“; sonst nach 48 h wie bisher KI-Chatprüfung und Löschen. Die KI-Chatprüfung
   sieht die geplante Absage als letzte Nachricht („Käufer (Programm, wird jetzt gesendet)“); der
   Standard-Text des Bots (Preisvorschlag, „heute oder morgen abholen“) zählt nicht als Termin. Offen in `kv` `wh_deal:<ad_id>`.
   Kann der Bot nicht schreiben (Nachrichten aus, Tageslimit, Login) → sofort melden mit
