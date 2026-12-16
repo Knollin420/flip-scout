@@ -67,6 +67,15 @@ DEFECT_FLAGS = {
 }
 
 
+# features of a laptop datasheet (ja / nein / unklar); a profile's require_flags demand 'ja'
+FEATURE_FLAGS = {
+    "touchscreen": "der Bildschirm ist ein Touchscreen (Text, Foto oder bekanntes Modell, z.B. "
+    "x360, Yoga, Surface, Convertible/2-in-1); NICHT das Touchpad",
+    "stift": "der Laptop unterstützt einen aktiven Eingabestift (Surface Pen, HP/Lenovo/Dell "
+    "Active Pen, Wacom AES/EMR, MPP/USI): laut Text, Foto (Stift dabei, Stift-Halterung) oder "
+    "weil das genaue Modell es bekanntermaßen kann",
+}
+
 BRIEFING_FIELDS = ("zustand", "positiv", "offen")  # only for the alert text
 
 
@@ -100,6 +109,8 @@ def build_schema(profile: Profile, slim: bool = False) -> dict:
     if profile.defect_flags:
         for flag in DEFECT_FLAGS:
             props[flag] = {"type": "boolean"}
+        for flag in FEATURE_FLAGS:
+            props[flag] = {"type": "string", "enum": ["ja", "nein", "unklar"]}
     if profile.cpu_check == "ddr5":
         props["ram_typ"] = {"type": "string", "enum": RAM_TYPES}
     if profile.min_units:
@@ -254,6 +265,8 @@ def build_system(profile: Profile) -> str:
             [
                 "- Ja/Nein-Felder (true nur, wenn Text oder Fotos es klar zeigen, sonst false):",
                 *[f"  - {k}: {v}" for k, v in DEFECT_FLAGS.items()],
+                "- Ausstattung ('ja' / 'nein' / 'unklar', 'nein' nur wenn klar):",
+                *[f"  - {k}: {v}" for k, v in FEATURE_FLAGS.items()],
             ]
             if profile.defect_flags
             else []
@@ -283,9 +296,20 @@ RESEARCH_SCHEMA = {
         "gefunden": {"type": "boolean"},
         "cpus": {"type": "array", "items": {"type": "string"}},
         "ram_typen": {"type": "array", "items": {"type": "string"}},
+        "touchscreen": {"type": "string", "enum": ["ja", "nein", "teils", "unklar"]},
+        "stift": {"type": "string", "enum": ["ja", "nein", "teils", "unklar"]},
+        "drehbar_360": {"type": "string", "enum": ["ja", "nein", "teils", "unklar"]},
         "quelle": {"type": "string"},
     },
-    "required": ["gefunden", "cpus", "ram_typen", "quelle"],
+    "required": [
+        "gefunden",
+        "cpus",
+        "ram_typen",
+        "touchscreen",
+        "stift",
+        "drehbar_360",
+        "quelle",
+    ],
     "additionalProperties": False,
 }
 
@@ -300,6 +324,10 @@ RESEARCH_SYSTEM = (
     "auflisten. Leer, wenn nicht gefunden.\n"
     "- ram_typen: der Arbeitsspeicher-Typ laut Datenblatt (z.B. 'DDR4', 'DDR5', 'LPDDR5'). Gab "
     "es Varianten mit verschiedenem Typ, alle auflisten. Leer, wenn nicht gefunden.\n"
+    "- touchscreen / stift / drehbar_360: hat das Modell einen Touchscreen, unterstützt es "
+    "einen aktiven Eingabestift (Active Pen, Surface Pen, MPP/USI, Wacom), lässt sich der "
+    "Bildschirm um 360° umklappen (Convertible)? 'ja' / 'nein' laut Datenblatt, 'teils' wenn "
+    "es Varianten mit und ohne gab, 'unklar' wenn nicht gefunden.\n"
     "- quelle: die URL, aus der die Angabe stammt ('' wenn keine).\n"
     "ACHTUNG mehrdeutige Namen: Viele Modellnamen gab es in mehreren Generationen (z.B. 'HP 630' "
     "von 2011 und 'HP ProBook 630 G9' von 2022, 'Pavilion' seit 2005). Nimm nur das Modell, das "

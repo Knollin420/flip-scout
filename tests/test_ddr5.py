@@ -317,7 +317,7 @@ def test_ddr4_found_on_all_photos_is_dropped(env, store, cfg):
 
 def test_all_photo_check_only_for_the_cpu_searches(repo_config):
     on = {k for k, p in repo_config.profiles.items() if p.full_photo_check}
-    assert on == {"laptop", "minipc", "laptop_ddr5"}
+    assert on == {"laptop", "minipc", "laptop_ddr5", "laptop_ddr5_touch"}
 
 
 def test_free_title_cpu_check_for_laptops(repo_config):
@@ -478,3 +478,87 @@ def test_hidden_profiles_are_not_offered(cfg, store):
     bot.new_search_from_link("https://www.vinted.at/catalog?search_text=laptop")
     keyboard = bot.api.last[0][1]["reply_markup"]["inline_keyboard"]
     assert not any("sheet" in b["callback_data"] for row in keyboard for b in row)
+
+
+# --- DDR5 laptop with touchscreen and pen (owner 16.12.2026) ----------------------
+
+
+def touch_profile():
+    return replace(PROFILE, require_flags=["touchscreen", "stift"], require_any=["touch", "x360"])
+
+
+def run_touch(env, store, cfg, answer, description="Touchscreen, 16GB DDR5"):
+    cfg.profiles["ddr5"] = touch_profile()
+    ai = FakeAI(answer)
+    pipe, vinted, _, notifier = env(ai)
+    store.add_search("DDR5 Touch", "ddr5", [""])
+    pipe.run_once()
+    vinted.results[""] = [make_item(1, title="HP Envy x360", price=300)]
+    vinted.descriptions[1] = description
+    return pipe.run_once().hits, ai
+
+
+def test_touch_and_pen_required(env, store, cfg):
+    ok = unknown(cpu="Intel Core i5-1335U", touchscreen="ja", stift="ja")
+    assert run_touch(env, store, cfg, ok)[0] == 1
+
+
+def test_no_pen_or_no_touch_is_skipped(env, store, cfg):
+    assert run_touch(env, store, cfg, unknown(touchscreen="ja", stift="nein"))[0] == 0
+
+
+def test_unclear_pen_is_not_reported():
+    from flip_scout.rules import decide
+    from flip_scout.store import Search
+
+    p = touch_profile()
+    data = unknown(cpu="Intel Core i5-1335U", touchscreen="ja", stift="unklar")
+    assert decide(p, Search(1, "x"), 300, data, final=False, text="DDR5").notify
+    d = decide(p, Search(1, "x"), 300, data, final=True, text="DDR5")
+    assert not d.notify and d.reason == "Stift-Unterstützung unklar"
+
+
+def test_free_prefilter_without_touch_words(env, store, cfg):
+    hits, ai = run_touch(env, store, cfg, unknown(), description="16GB DDR5, normaler Laptop")
+    assert hits == 0
+
+
+def researched_touch(touch, pen):
+    return {
+        "gefunden": True,
+        "cpus": ["Intel Core i5-1335U"],
+        "ram_typen": ["LPDDR5"],
+        "touchscreen": touch,
+        "stift": pen,
+        "drehbar_360": "ja",
+        "quelle": "https://example.com",
+    }
+
+
+def run_touch_research(env, store, cfg, research):
+    cfg.profiles["ddr5"] = touch_profile()
+    ai = FakeAI(unknown(cpu="Intel Core i5-1335U", geraet_modell="Acme Book 14", touchscreen="ja"))
+    ai.research_answer = research
+    pipe, vinted, _, notifier = env(ai)
+    store.add_search("DDR5 Touch", "ddr5", [""])
+    pipe.run_once()
+    vinted.results[""] = [make_item(1, title="Acme Book 14 touch", price=300)]
+    vinted.descriptions[1] = "16GB DDR5"
+    return pipe.run_once().hits, ai, notifier
+
+
+def test_unclear_pen_is_looked_up_on_the_web(env, store, cfg):
+    hits, ai, notifier = run_touch_research(env, store, cfg, researched_touch("ja", "ja"))
+    assert hits == 1 and ai.researched == ["Acme Book 14"]
+    assert "Stift-Unterstützung ja" in notifier.hits[0]
+
+
+def test_pen_only_in_some_variants_is_not_reported(env, store, cfg):
+    hits, ai, _ = run_touch_research(env, store, cfg, researched_touch("ja", "teils"))
+    assert hits == 0 and ai.researched == ["Acme Book 14"]
+
+
+def test_old_cache_entry_without_features_is_looked_up_again(env, store, cfg):
+    store.set("research2:acme book 14", '{"gefunden": true, "cpus": [], "ram_typen": ["DDR5"]}')
+    hits, ai, _ = run_touch_research(env, store, cfg, researched_touch("ja", "ja"))
+    assert hits == 1 and ai.researched == ["Acme Book 14"]

@@ -24,6 +24,7 @@ from .config import Config, Profile
 from .cpu import UNKNOWN as CPU_UNKNOWN
 from .notify import Notifier, format_hit
 from .rules import (
+    FEATURE_LABELS,
     RAM_UNKNOWN,
     UNKNOWN_PROBLEMS,
     Decision,
@@ -676,10 +677,14 @@ class Pipeline:
         model = " ".join(str(ai_data.get("geraet_modell") or "").split())
         if not (profile.model_research and profile.cpu_check and model):
             return {}
-        if cpu_check_problem(profile, ai_data, text) not in UNKNOWN_PROBLEMS:
+        # owner 16.12.2026: also when touchscreen / pen are still unclear after the photos
+        open_flags = [f for f in profile.require_flags if ai_data.get(f) not in ("ja", "nein")]
+        if cpu_check_problem(profile, ai_data, text) not in UNKNOWN_PROBLEMS and not open_flags:
             return {}  # the listing already decides: save the search
         key = f"research2:{model.lower()}"
         cached = self.store.get(key)
+        if cached and open_flags and "touchscreen" not in json.loads(cached):
+            cached = None  # older entry without the features: look it up again
         if cached:
             data = json.loads(cached)
         else:
@@ -721,10 +726,20 @@ class Pipeline:
             kinds = {ram_kind(r) for r in rams}
             if kinds in ({"ddr5"}, {"old"}):
                 settled["ram_typ"] = rams[0]
-        if cpus or rams:
+        features = {}
+        if found:
+            for flag in open_flags:
+                if data.get(flag) in ("ja", "nein"):
+                    settled[flag] = features[flag] = data[flag]
+        if cpus or rams or features:
             parts = [
                 f"CPU {', '.join(cpus)}" if cpus else "",
                 f"RAM {', '.join(rams)}" if rams else "",
+                *(
+                    f"{FEATURE_LABELS.get(k, k)} {data.get(k)}"
+                    for k in ("touchscreen", "stift", "drehbar_360")
+                    if open_flags and data.get(k) not in (None, "", "unklar")
+                ),
             ]
             source = f" – {data['quelle']}" if data.get("quelle") else ""
             warnings.append(f"🌐 Recherche {model}: {' · '.join(p for p in parts if p)}{source}")
@@ -808,7 +823,7 @@ class Pipeline:
         """Fill in researched fields where the AI itself found nothing."""
         for key, value in settled.items():
             own = ai_data.get(key) or ""
-            unknown = not own or own == "unbekannt"
+            unknown = not own or own in ("unbekannt", "unklar")
             if key == "cpu" and not unknown:
                 unknown = cpu_variant_problem(profile, own) in UNKNOWN_PROBLEMS
             if unknown:
@@ -859,6 +874,14 @@ class Pipeline:
     ) -> bool:
         limit = proposal = None
         fixed = None
+        if (
+            auto_message
+            and self._collect is None
+            and item.source == "willhaben"
+            and self.store.get(f"wh_msg:{item.id}")
+        ):
+            # another search (e.g. Laptop DDR5 and DDR5 Touch) has written to it already
+            return self._skip(search, item, "schon von einer anderen Suche angeschrieben")
         if item.source == "willhaben":
             limit, proposal = self._deal_terms(item, ai_data)
             # fixed price: the word list, or the AI read it ("Der Preis ist nicht VB")

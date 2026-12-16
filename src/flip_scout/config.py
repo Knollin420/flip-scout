@@ -209,6 +209,7 @@ class Profile:
     # a listing once with that (neutral) profile; each profile then decides by its own rules.
     ai_profile: str = ""
     reject_flags: list[str] = field(default_factory=list)  # datasheet yes/no fields that rule out
+    require_flags: list[str] = field(default_factory=list)  # datasheet features that must be 'ja'
     defect_flags: bool = False  # this profile's AI answer has the yes/no defect fields
     hidden: bool = False  # not offered in Telegram (e.g. a datasheet profile)
     # Bundles / whole PCs (owner 11.12.2026, willhaben only, see bundle.py): valued by

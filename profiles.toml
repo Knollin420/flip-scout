@@ -502,6 +502,34 @@ check_icloud = false
 [profile.laptop_ddr5.max_prices]
 "Laptop mit DDR5" = 300
 
+[profile.laptop_ddr5_touch]
+# Wie "Laptop mit DDR5", aber bis 400 € und nur mit Touchscreen UND Stift-Unterstützung
+# (Besitzer 16.12.2026). Nutzt dasselbe KI-Datenblatt (kein zweiter KI-Aufruf pro Anzeige).
+label = "Laptop DDR5 Touch + Stift"
+emoji = "✍️"
+ai_profile = "laptop_datenblatt"
+reject_flags = ["startet_nicht", "platine_oder_wasserschaden", "nur_teile_ungetestet", "gesperrt",
+  "display_defekt", "tastatur_oder_touchpad_defekt", "sonstiger_defekt"]
+require_flags = ["touchscreen", "stift"]   # beides muss laut KI "ja" sein
+# kostenlos vor der KI: ohne einen dieser Hinweise im Text keine KI
+require_any = ["touch", "2-in-1", "2in1", "2 in 1", "x360", "360", "yoga", "flip", "flex", "spin",
+  "convertible", "stift", " pen", "surface", "detachable", "tablet", "spectre", "dragonfly",
+  "galaxy book", "duo", "fold"]
+cpu_check = "ddr5"
+model_research = true
+full_photo_check = true
+ask_seller = true
+exclude = ["für teile", "chromebook", "chrome book", "celeron n4", "celeron n3", "celeron n5",
+           "pentium n", "atom", "core 2", "core2"]
+exclude_desc = ["ich suche", "nur tausch", "chromebook", "chrome os", "chromeos"]
+ai_check = """Ein funktionsfähiger Laptop/Notebook mit Touchscreen und Stift-Unterstützung."""
+ok_defects = ["Gebrauchsspuren, Kratzer, kleine Gehäuseschäden", "schwacher Akku", "fehlendes Ladegerät, fehlende SSD oder fehlender RAM, fehlender Stift"]
+no_go = []
+check_icloud = false
+
+[profile.laptop_ddr5_touch.max_prices]
+"Laptop mit DDR5" = 400
+
 [profile.ryzen]
 label = "Ryzen-CPU"
 emoji = "🔲"

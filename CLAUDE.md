@@ -290,6 +290,16 @@ Code, Commits und README auf Englisch.
   nicht), sonst KI-Feld `simlock` (Text + Fotos, z.B. Einstellungen „Netzbetreibersperre“), und in der
   Verkäufer-Antwort (`parse_reply` Feld `simlock` = ja → Absage).
 
+## Laptop DDR5 Touch + Stift (seit 16.12.2026, nur willhaben)
+
+- Profil `laptop_ddr5_touch`: wie „Laptop DDR5“ (gleiches Datenblatt `laptop_datenblatt`, DDR5-Regeln,
+  Recherche, alle Fotos, Nachfrage), aber bis 400 € und `require_flags = [touchscreen, stift]`
+  (KI-Felder `ai.FEATURE_FLAGS`: ja/nein/unklar; nein = raus). Nach den Fotos noch unklar und Modell
+  bekannt → Web-Recherche (gleicher Aufruf/Cache wie die RAM-Recherche, Felder touchscreen/stift/
+  drehbar_360 = ja/nein/teils); 'teils' (nur manche Varianten) oder weiter unklar = raus.
+  Kostenlose Vorprüfung `require_any` (touch, x360, yoga, 2-in-1, stift …). Hat eine andere Suche
+  die willhaben-Anzeige schon angeschrieben, meldet die zweite nichts (keine Doppelten).
+
 ## Pausierte Vinted-Suchen (Besitzer-Entscheidung 04.12.2026)
 
 - Auf Vinted pausiert: iPhone, Google Pixel, Nothing Phone (3), MacBook ab 2020, Nintendo

@@ -309,6 +309,13 @@ def title_cpu_problem(profile: Profile, title: str) -> str | None:
     return f"Titel: {problem}"
 
 
+FEATURE_LABELS = {
+    "touchscreen": "Touchscreen",
+    "stift": "Stift-Unterstützung",
+    "drehbar_360": "360°-Scharnier",
+}
+
+
 def decide(
     profile: Profile, search: Search, price: float, ai: dict, final: bool, text: str = ""
 ) -> Decision:
@@ -327,6 +334,13 @@ def decide(
         return Decision(False, f"No-Go: {ai.get('no_go_grund') or 'ja'}")
     elif profile.ok_defects and ai.get("defekte") and ai.get("defekte_ok") is False:
         return Decision(False, f"Defekte nicht okay: {', '.join(ai['defekte'])}")
+    for flag in profile.require_flags:
+        # owner 16.12.2026 (DDR5 touch search): the feature must be there
+        value = ai.get(flag, "unklar")
+        if value == "nein":
+            return Decision(False, f"kein {FEATURE_LABELS.get(flag, flag)}")
+        if value != "ja" and final:
+            return Decision(False, f"{FEATURE_LABELS.get(flag, flag)} unklar")
 
     warnings: list[str] = []
     if profile.check_simlock and ai.get("simlock") == "gesperrt":
